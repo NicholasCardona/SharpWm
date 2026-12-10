@@ -84,6 +84,8 @@ public sealed class WindowService : IWindowApi
     private static bool IsCloaked(nint handle) =>
         DwmGetWindowAttribute(handle, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
 
+    string IWindowApi.GetClassName(nint handle) => GetClassName(handle);
+
     public static string GetClassName(nint handle)
     {
         var sb = new StringBuilder(256);

@@ -9,4 +9,5 @@ public sealed class WmConfig
     public List<WorkspaceConfig> Workspaces { get; init; } = [];
     public List<KeybindingConfig> Keybindings { get; init; } = [];
     public GapsConfig Gaps { get; init; } = new();
+    public List<WindowRuleConfig> WindowRules { get; init; } = [];
 }

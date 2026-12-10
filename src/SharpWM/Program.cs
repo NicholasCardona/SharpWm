@@ -51,9 +51,21 @@ catch (Exception ex)
     return 1;
 }
 
+WindowRules rules;
+try
+{
+    rules = WindowRules.From(config.WindowRules);
+    if (rules.Count > 0) Console.WriteLine($"[SharpWM] Window rules: {rules.Count}");
+}
+catch (ConfigException ex)
+{
+    Console.Error.WriteLine($"[SharpWM] Configuration error: {ex.Message}");
+    return 1;
+}
+
 var api    = new WindowService();
 var tiling = new TilingEngine(config.Gaps.Inner, config.Gaps.Outer);
-var wm     = new WindowManager(state, api, tiling, msg => Console.WriteLine($"[SharpWM] {msg}"));
+var wm     = new WindowManager(state, api, tiling, msg => Console.WriteLine($"[SharpWM] {msg}"), rules);
 var loop   = new MessageLoop();
 
 wm.ExitRequested += loop.Quit;

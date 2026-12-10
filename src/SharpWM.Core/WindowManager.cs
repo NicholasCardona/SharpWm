@@ -29,6 +29,11 @@ public sealed class WindowManager
     private readonly TilingEngine _tiling;
     private readonly CommandDispatcher _dispatcher;
     private readonly Action<string> _log;
+    private WindowRules _rules;
+
+    // Windows sent by a rule to a hidden workspace: their first focus event must
+    // not pull that workspace into view.
+    private readonly HashSet<nint> _routedAway = [];
 
     // Windows hidden by the WM because they belong to an inactive workspace.
     private readonly HashSet<nint> _hiddenByUs = [];
@@ -43,8 +48,10 @@ public sealed class WindowManager
     /// <summary>Raised when the "exit" command is executed.</summary>
     public event Action? ExitRequested;
 
-    public WindowManager(WmState state, IWindowApi api, TilingEngine tiling, Action<string>? log = null)
+    public WindowManager(WmState state, IWindowApi api, TilingEngine tiling, Action<string>? log = null,
+        WindowRules? rules = null)
     {
+        _rules      = rules ?? WindowRules.Empty;
         _state      = state;
         _api        = api;
         _tiling     = tiling;
@@ -62,20 +69,21 @@ public sealed class WindowManager
         foreach (var handle in handles)
         {
             if (_state.FindWindow(handle) is not null) continue;
-            var kind = _api.Classify(handle);
-            if (kind == WindowKind.Ignore) continue;
+            var window = Inspect(handle, out var ruleWorkspace);
+            if (window is null) continue;
 
             var bounds = _api.GetBounds(handle);
             var monitor = MonitorAt(bounds) ?? _state.FocusedMonitor;
-            var ws = monitor?.ActiveWorkspace;
+            var ws = ruleWorkspace ?? monitor?.ActiveWorkspace;
             if (ws is null) continue;
 
-            var window = CreateWindow(handle, kind);
             ws.AddChild(window);
-            _log($"Managed: '{window.Title}' [{window.ProcessName}] ({kind})");
+            _log($"Managed: '{window.Title}' [{window.ProcessName}] → workspace {ws.Name}{(window.IsFloating ? " (floating)" : "")}");
         }
 
-        var fg = _state.FindWindow(foreground) ?? _state.AllWindows.FirstOrDefault(w => !w.IsMinimized);
+        var fg = _state.FindWindow(foreground) is { } f && _state.WorkspaceOf(f) is { IsActive: true }
+            ? f
+            : _state.AllWindows.FirstOrDefault(w => !w.IsMinimized && _state.WorkspaceOf(w) is { IsActive: true });
         _state.SetFocus(fg);
         _lastFocusedHandle = fg?.Handle ?? 0;
         Redraw();
@@ -130,6 +138,14 @@ public sealed class WindowManager
     {
         var window = _state.FindWindow(handle) ?? TryManage(handle);
         if (window is null) return;
+
+        if (_routedAway.Remove(handle) && _state.WorkspaceOf(window) is { IsActive: false })
+        {
+            // Focus stolen by a window a rule sent elsewhere: give it back.
+            _lastFocusedHandle = 0;
+            SyncFocus();
+            return;
+        }
 
         _lastFocusedHandle = handle;
         if (_state.FocusedWindow == window) return;
@@ -284,14 +300,11 @@ public sealed class WindowManager
     {
         if (handle == 0 || _state.FindWindow(handle) is not null) return null;
 
-        var kind = _api.Classify(handle);
-        if (kind == WindowKind.Ignore) return null;
+        var window = Inspect(handle, out var ruleWorkspace);
+        if (window is null) return null;
 
-        var monitor = _state.FocusedMonitor;
-        var ws = monitor?.ActiveWorkspace;
+        var ws = ruleWorkspace ?? _state.FocusedMonitor?.ActiveWorkspace;
         if (ws is null) return null;
-
-        var window = CreateWindow(handle, kind);
 
         // Insert next to the focused window (respecting its split), otherwise append.
         var focused = _state.FocusedWindow;
@@ -300,23 +313,63 @@ public sealed class WindowManager
         else
             ws.AddChild(window);
 
-        _state.SetFocus(window);
-        _log($"Managed: '{window.Title}' [{window.ProcessName}] ({kind})");
+        if (ws.IsActive)
+        {
+            _state.SetFocus(window);
+        }
+        else
+        {
+            // Sent to a hidden workspace by a rule: keep the current focus.
+            ws.LastFocused = window;
+            _routedAway.Add(handle);
+            _lastFocusedHandle = 0; // the OS focused the new window: take focus back
+        }
+
+        _log($"Managed: '{window.Title}' [{window.ProcessName}] → workspace {ws.Name}{(window.IsFloating ? " (floating)" : "")}");
         Redraw();
         return window;
     }
 
-    private WindowContainer CreateWindow(nint handle, WindowKind kind) => new()
+    /// <summary>
+    /// Classifies a window and applies the window rules. Returns null when the
+    /// window must not be managed; <paramref name="workspace"/> is the workspace
+    /// a rule assigned it to, if any.
+    /// </summary>
+    private WindowContainer? Inspect(nint handle, out WorkspaceContainer? workspace)
     {
-        Handle      = handle,
-        Title       = _api.GetTitle(handle),
-        ProcessName = _api.GetProcessName(handle),
-        IsFloating  = kind == WindowKind.Float,
-        IsMinimized = _api.IsMinimized(handle),
-    };
+        workspace = null;
+        var kind = _api.Classify(handle);
+        if (kind == WindowKind.Ignore) return null;
+
+        var title   = _api.GetTitle(handle);
+        var process = _api.GetProcessName(handle);
+        var outcome = _rules.Count > 0
+            ? _rules.Evaluate(process, _api.GetClassName(handle), title)
+            : default;
+
+        if (outcome.Kind is { } forced) kind = forced;
+        if (kind == WindowKind.Ignore) return null;
+
+        if (outcome.Workspace is { } name)
+        {
+            workspace = _state.GetWorkspace(name);
+            if (workspace is null)
+                _log($"Window rule: workspace '{name}' not found");
+        }
+
+        return new WindowContainer
+        {
+            Handle      = handle,
+            Title       = title,
+            ProcessName = process,
+            IsFloating  = kind == WindowKind.Float,
+            IsMinimized = _api.IsMinimized(handle),
+        };
+    }
 
     private void Unmanage(nint handle, string reason)
     {
+        _routedAway.Remove(handle);
         _pendingHides.Remove(handle);
         _pendingShows.Remove(handle);
         _hiddenByUs.Remove(handle);

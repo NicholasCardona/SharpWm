@@ -70,6 +70,16 @@ public static class ConfigLoader
           inner: 8
           outer: 8
 
+        # Rules applied to new windows. match_* fields are case-insensitive regular
+        # expressions; action is ignore | float | tile; workspace sends the window there.
+        window_rules:
+          - match_process: "^(PowerToys.*|ScreenClippingHost)$"
+            action: ignore
+          - match_title: "^Picture[- ]in[- ]picture$"
+            action: float
+        #  - match_process: "^Spotify$"
+        #    workspace: "5"
+
         keybindings:
           # Workspaces
           - binding: "alt+1"
