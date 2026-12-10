@@ -18,6 +18,7 @@ public static class CommandParser
             "focus"            => ParseFocus(parts),
             "move"             => ParseMove(parts),
             "close"            => new CloseWindowCommand(),
+            "move-workspace"   => ParseMoveWorkspace(parts),
             "tiling-direction" => ParseTilingDirection(parts),
             "toggle-floating"  => new ToggleFloatingCommand(),
             "resize"           => ParseResize(parts),
@@ -48,6 +49,14 @@ public static class CommandParser
             "--direction" => new MoveWindowCommand(ParseMoveDirection(value)),
             _ => throw new ArgumentException($"Invalid flag for move: '{flag}'")
         };
+    }
+
+    private static ICommand ParseMoveWorkspace(string[] parts)
+    {
+        var (flag, value) = GetFlagValue(parts);
+        return flag == "--direction"
+            ? new MoveWorkspaceCommand(ParseMoveDirection(value))
+            : throw new ArgumentException($"Invalid flag for move-workspace: '{flag}'");
     }
 
     private static ICommand ParseTilingDirection(string[] parts)
