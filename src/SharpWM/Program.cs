@@ -6,166 +6,151 @@ using SharpWM.Platform;
 
 [assembly: SupportedOSPlatform("windows10.0.17763.0")]
 
-// ── 1. Configurazione ────────────────────────────────────────────────────────
+// Everything below runs on the main thread: hotkeys, WinEvent callbacks and the
+// layout all depend on this thread pumping Win32 messages (see MessageLoop).
+
+if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
+{
+    Console.Error.WriteLine("[SharpWM] Windows 10 1809 or later is required.");
+    return 1;
+}
+
+// ── 0. DPI awareness (must precede any windowing call) ───────────────────────
+
+if (!MonitorService.EnableDpiAwareness())
+    Console.Error.WriteLine("[SharpWM] Warning: could not enable per-monitor DPI awareness.");
+
+// ── 1. Configuration ─────────────────────────────────────────────────────────
 
 WmConfig config;
 try
 {
     config = ConfigLoader.LoadDefault();
-    Console.WriteLine("[SharpWM] Configurazione caricata.");
 }
 catch (ConfigException ex)
 {
-    Console.Error.WriteLine($"[SharpWM] Errore configurazione: {ex.Message}");
+    Console.Error.WriteLine($"[SharpWM] Configuration error: {ex.Message}");
     return 1;
 }
 
-// ── 2. Monitor ───────────────────────────────────────────────────────────────
+// ── 2. Monitors and state ────────────────────────────────────────────────────
 
 var monitors = MonitorService.EnumerateMonitors();
-Console.WriteLine($"[SharpWM] Monitor rilevati: {monitors.Count}");
+Console.WriteLine($"[SharpWM] Monitors: {monitors.Count}");
 foreach (var m in monitors)
-    Console.WriteLine($"  {m.DeviceName} {m.Bounds} {(m.IsPrimary ? "(primary)" : "")}");
-
-// ── 3. Stato WM ──────────────────────────────────────────────────────────────
+    Console.WriteLine($"  {m.DeviceName} bounds={m.Bounds} work={m.WorkingArea} {(m.IsPrimary ? "(primary)" : "")}");
 
 var state = new WmState();
 try
 {
     WmStartup.Initialize(state, config, monitors);
-    Console.WriteLine($"[SharpWM] Workspace inizializzati: {state.AllMonitors.Sum(m => m.Workspaces.Count())}");
 }
 catch (Exception ex)
 {
-    Console.Error.WriteLine($"[SharpWM] Errore inizializzazione: {ex.Message}");
+    Console.Error.WriteLine($"[SharpWM] Initialization error: {ex.Message}");
     return 1;
 }
 
-// ── 4. TilingEngine e CommandDispatcher ──────────────────────────────────────
+var api    = new WindowService();
+var tiling = new TilingEngine(config.Gaps.Inner, config.Gaps.Outer);
+var wm     = new WindowManager(state, api, tiling, msg => Console.WriteLine($"[SharpWM] {msg}"));
+var loop   = new MessageLoop();
 
-var tilingEngine = new TilingEngine(config.Gaps.Inner, config.Gaps.Outer);
-var dispatcher   = new CommandDispatcher(state);
+wm.ExitRequested += loop.Quit;
 
-// Applica il tiling su tutti i monitor
-void ApplyTiling()
+// Events and hotkeys are queued and processed one at a time: moving or showing a
+// window can pump messages and deliver new WinEvents while we are still handling
+// the previous one, and the WM logic is not re-entrant.
+var queue = new Queue<Action>();
+bool draining = false;
+
+void Enqueue(Action action)
 {
-    foreach (var monitor in state.AllMonitors)
-    {
-        var ws = monitor.ActiveWorkspace;
-        if (ws is null) continue;
+    queue.Enqueue(action);
+    if (draining) return;
 
-        var layout = tilingEngine.Calculate(ws, monitor.Bounds);
-        foreach (var (window, rect) in layout)
-            WindowService.SetWindowBounds(window.Handle, rect);
-    }
-}
-
-// ── 5. Keybinding ────────────────────────────────────────────────────────────
-
-using var keyboard = new KeyboardHook();
-keyboard.OnError += msg => Console.Error.WriteLine($"[SharpWM] Hotkey: {msg}");
-
-foreach (var kb in config.Keybindings)
-{
+    draining = true;
     try
     {
-        var (modifiers, vk) = KeybindingParser.Parse(kb.Binding);
-        var commandStr = kb.Command;
-
-        keyboard.Register(modifiers, vk, () =>
+        while (queue.Count > 0)
         {
-            try
-            {
-                var cmd    = CommandParser.Parse(commandStr);
-                var result = dispatcher.Dispatch(cmd);
-                if (!result.Success)
-                    Console.Error.WriteLine($"[SharpWM] Comando fallito: {result.Error}");
-                else
-                    ApplyTiling();
-            }
-            catch (Exception ex)
-            {
-                Console.Error.WriteLine($"[SharpWM] Errore comando '{commandStr}': {ex.Message}");
-            }
-        });
+            var next = queue.Dequeue();
+            try { next(); }
+            catch (Exception ex) { Console.Error.WriteLine($"[SharpWM] Error: {ex}"); }
+        }
     }
-    catch (ConfigException ex)
+    finally
     {
-        Console.Error.WriteLine($"[SharpWM] Keybinding ignorato '{kb.Binding}': {ex.Message}");
+        draining = false;
     }
 }
-
-Console.WriteLine($"[SharpWM] {config.Keybindings.Count} keybinding registrati.");
-
-// ── 6. WinEventHook ───────────────────────────────────────────────────────────
-
-using var winEvents = new WinEventHook();
-
-winEvents.OnWindowEvent += args =>
-{
-    switch (args.Event)
-    {
-        case WinEvent.WindowCreated:
-            // Ignora finestre non gestibili (toolbar, popup, ecc.)
-            if (!WindowService.IsManageable(args.Handle)) break;
-
-            var activeWs = state.AllMonitors
-                .Select(m => m.ActiveWorkspace)
-                .FirstOrDefault(ws => ws is not null);
-
-            if (activeWs is null) break;
-
-            // Evita duplicati
-            if (state.FindWindow(args.Handle) is not null) break;
-
-            var title = WindowService.GetWindowTitle(args.Handle);
-            activeWs.AddChild(new WindowContainer
-            {
-                Handle = args.Handle,
-                Title  = title
-            });
-
-            Console.WriteLine($"[SharpWM] Finestra aggiunta: '{title}' ({args.Handle})");
-            ApplyTiling();
-            break;
-
-        case WinEvent.WindowDestroyed:
-            var existing = state.FindWindow(args.Handle);
-            if (existing is null) break;
-
-            existing.Parent?.RemoveChild(existing);
-            if (state.FocusedWindow?.Handle == args.Handle)
-                state.SetFocus(null);
-
-            Console.WriteLine($"[SharpWM] Finestra rimossa: ({args.Handle})");
-            ApplyTiling();
-            break;
-
-        case WinEvent.WindowFocused:
-            var focused = state.FindWindow(args.Handle);
-            if (focused is not null)
-                state.SetFocus(focused);
-            break;
-    }
-};
-
-winEvents.Install();
-Console.WriteLine("[SharpWM] In esecuzione. Premi Ctrl+C per uscire.");
-
-// ── 7. Message loop ───────────────────────────────────────────────────────────
-
-var cts = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) =>
-{
-    e.Cancel = true;
-    cts.Cancel();
-};
 
 try
 {
-    await Task.Delay(Timeout.Infinite, cts.Token);
-}
-catch (OperationCanceledException) { }
+    // ── 3. Keybindings ───────────────────────────────────────────────────────
 
-Console.WriteLine("[SharpWM] Uscita.");
+    using var keyboard = new KeyboardHook();
+    keyboard.OnError += msg => Console.Error.WriteLine($"[SharpWM] {msg}");
+    loop.HotKey += id => Enqueue(() => keyboard.HandleHotKey(id));
+
+    int registered = 0;
+    foreach (var kb in config.Keybindings)
+    {
+        try
+        {
+            CommandParser.Parse(kb.Command); // validate early
+            var (modifiers, vk) = KeybindingParser.Parse(kb.Binding);
+            var commandText = kb.Command;
+
+            if (keyboard.Register(modifiers, vk, () =>
+                {
+                    var result = wm.ExecuteCommand(commandText);
+                    if (!result.Success)
+                        Console.Error.WriteLine($"[SharpWM] '{commandText}' failed: {result.Error}");
+                }, kb.Binding))
+                registered++;
+        }
+        catch (Exception ex) when (ex is ConfigException or ArgumentException)
+        {
+            Console.Error.WriteLine($"[SharpWM] Keybinding ignored '{kb.Binding}' → '{kb.Command}': {ex.Message}");
+        }
+    }
+    Console.WriteLine($"[SharpWM] {registered}/{config.Keybindings.Count} keybindings registered.");
+
+    // ── 4. Window events ─────────────────────────────────────────────────────
+
+    using var winEvents = new WinEventHook();
+    winEvents.OnWindowEvent += args => Enqueue(() =>
+    {
+        var kind = args.Event switch
+        {
+            WinEvent.WindowShown or WinEvent.WindowUncloaked => WindowEventKind.Shown,
+            WinEvent.WindowHidden    => WindowEventKind.Hidden,
+            WinEvent.WindowDestroyed => WindowEventKind.Destroyed,
+            WinEvent.WindowFocused   => WindowEventKind.Focused,
+            WinEvent.MinimizeStart   => WindowEventKind.MinimizeStart,
+            WinEvent.MinimizeEnd     => WindowEventKind.MinimizeEnd,
+            WinEvent.MoveSizeEnd     => WindowEventKind.MoveSizeEnd,
+            _ => (WindowEventKind?)null
+        };
+        if (kind is not null)
+            wm.HandleEvent(kind.Value, args.Handle);
+    });
+    winEvents.Install();
+
+    // ── 5. Adopt existing windows and run ────────────────────────────────────
+
+    Enqueue(() => wm.ManageExisting(WindowService.EnumerateWindows(), WindowService.GetForeground()));
+    Console.WriteLine($"[SharpWM] Managing {state.AllWindows.Count()} windows. Running — Ctrl+C to exit.");
+
+    loop.Run();
+}
+finally
+{
+    // Never leave windows hidden on inactive workspaces.
+    wm.RestoreAll();
+    Console.WriteLine("[SharpWM] Exited, all windows restored.");
+    loop.MarkFinished();
+}
+
 return 0;

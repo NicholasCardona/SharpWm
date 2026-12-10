@@ -3,7 +3,7 @@ using SharpWM.Common;
 namespace SharpWM.Core;
 
 /// <summary>
-/// Converts a string in a command (es. "focus --workspace 1") in a ICommand.
+/// Converts a command string (e.g. "focus --workspace 1") into an <see cref="ICommand"/>.
 /// </summary>
 public static class CommandParser
 {
@@ -15,11 +15,14 @@ public static class CommandParser
 
         return parts[0].ToLowerInvariant() switch
         {
-            "focus"  => ParseFocus(parts),
-            "move"   => ParseMove(parts),
-            "close"  => new CloseWindowCommand(),
+            "focus"            => ParseFocus(parts),
+            "move"             => ParseMove(parts),
+            "close"            => new CloseWindowCommand(),
             "tiling-direction" => ParseTilingDirection(parts),
-            _ => throw new ArgumentException($"Command failed: '{parts[0]}'")
+            "toggle-floating"  => new ToggleFloatingCommand(),
+            "redraw"           => new RedrawCommand(),
+            "exit"             => new ExitCommand(),
+            _ => throw new ArgumentException($"Unknown command: '{parts[0]}'")
         };
     }
 
@@ -29,8 +32,8 @@ public static class CommandParser
         return flag switch
         {
             "--workspace" => new FocusWorkspaceCommand(value),
-            "--direction" => new FocusCommand(ParseDirection(value)),
-            _ => throw new ArgumentException($"Invalid Flag for focus: '{flag}'")
+            "--direction" => new FocusCommand(ParseMoveDirection(value)),
+            _ => throw new ArgumentException($"Invalid flag for focus: '{flag}'")
         };
     }
 
@@ -40,29 +43,42 @@ public static class CommandParser
         return flag switch
         {
             "--workspace" => new MoveToWorkspaceCommand(value),
-            "--direction" => new MoveWindowCommand(ParseDirection(value)),
-            _ => throw new ArgumentException($"Invalid Flag for move: '{flag}'")
+            "--direction" => new MoveWindowCommand(ParseMoveDirection(value)),
+            _ => throw new ArgumentException($"Invalid flag for move: '{flag}'")
         };
     }
 
     private static ICommand ParseTilingDirection(string[] parts)
     {
-        var (_, value) = GetFlagValue(parts);
-        return new SetTilingDirectionCommand(ParseDirection(value));
+        // Accepts "tiling-direction toggle", "tiling-direction vertical",
+        // "tiling-direction --direction vertical".
+        if (parts.Length < 2)
+            throw new ArgumentException($"Incomplete command: '{string.Join(' ', parts)}'");
+
+        var value = parts.Length >= 3 ? parts[2] : parts[1];
+        return value.ToLowerInvariant() switch
+        {
+            "toggle"     => new ToggleTilingDirectionCommand(),
+            "horizontal" => new SetTilingDirectionCommand(Direction.Horizontal),
+            "vertical"   => new SetTilingDirectionCommand(Direction.Vertical),
+            _ => throw new ArgumentException($"Invalid tiling direction: '{value}'")
+        };
     }
 
     private static (string Flag, string Value) GetFlagValue(string[] parts)
     {
         if (parts.Length < 3)
-            throw new ArgumentException($"Incomplete Command: '{string.Join(' ', parts)}'");
-        return (parts[1], parts[2]);
+            throw new ArgumentException($"Incomplete command: '{string.Join(' ', parts)}'");
+        return (parts[1].ToLowerInvariant(), parts[2]);
     }
 
-    private static Direction ParseDirection(string value) =>
+    private static MoveDirection ParseMoveDirection(string value) =>
         value.ToLowerInvariant() switch
         {
-            "left"  or "horizontal" => Direction.Horizontal,
-            "right" or "vertical"   => Direction.Vertical,
-            _ => throw new ArgumentException($"Invalid Direction: '{value}'")
+            "left"  => MoveDirection.Left,
+            "right" => MoveDirection.Right,
+            "up"    => MoveDirection.Up,
+            "down"  => MoveDirection.Down,
+            _ => throw new ArgumentException($"Invalid direction: '{value}'")
         };
 }

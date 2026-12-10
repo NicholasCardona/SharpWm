@@ -46,15 +46,16 @@ public static class ConfigLoader
         {
             WriteDefaultConfig(path);
         }
-        Console.WriteLine($"[SharpWM] Configurazione caricata. {path}");
-        return Load(path);
+        var config = Load(path);
+        Console.WriteLine($"[SharpWM] Configuration loaded: {path}");
+        return config;
     }
 
     private static void WriteDefaultConfig(string path)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, DefaultConfig);
-        Console.WriteLine($"Default configuration not found, created: {path}\\{DefaultConfig}");
+        Console.WriteLine($"[SharpWM] Default configuration created: {path}");
     }
 
     private const string DefaultConfig = """
@@ -70,6 +71,7 @@ public static class ConfigLoader
           outer: 8
 
         keybindings:
+          # Workspaces
           - binding: "alt+1"
             command: "focus --workspace 1"
           - binding: "alt+2"
@@ -84,15 +86,41 @@ public static class ConfigLoader
             command: "move --workspace 1"
           - binding: "alt+shift+2"
             command: "move --workspace 2"
-          - binding: "alt+shift+q"
-            command: "close"
+          - binding: "alt+shift+3"
+            command: "move --workspace 3"
+          - binding: "alt+shift+4"
+            command: "move --workspace 4"
+          - binding: "alt+shift+5"
+            command: "move --workspace 5"
+          # Focus
           - binding: "alt+h"
             command: "focus --direction left"
+          - binding: "alt+j"
+            command: "focus --direction down"
+          - binding: "alt+k"
+            command: "focus --direction up"
           - binding: "alt+l"
             command: "focus --direction right"
+          # Move
           - binding: "alt+shift+h"
             command: "move --direction left"
+          - binding: "alt+shift+j"
+            command: "move --direction down"
+          - binding: "alt+shift+k"
+            command: "move --direction up"
           - binding: "alt+shift+l"
             command: "move --direction right"
+          # Layout
+          - binding: "alt+v"
+            command: "tiling-direction toggle"
+          - binding: "alt+shift+space"
+            command: "toggle-floating"
+          - binding: "alt+shift+r"
+            command: "redraw"
+          # Windows / WM
+          - binding: "alt+shift+q"
+            command: "close"
+          - binding: "alt+shift+e"
+            command: "exit"
         """;
 }

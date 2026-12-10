@@ -18,8 +18,16 @@ public abstract class Container
 
     public void AddChild(Container child)
     {
+        child.Parent?.RemoveChild(child);
         child.Parent = this;
         Children.Add(child);
+    }
+
+    public void InsertChild(int index, Container child)
+    {
+        child.Parent?.RemoveChild(child);
+        child.Parent = this;
+        Children.Insert(Math.Clamp(index, 0, Children.Count), child);
     }
 
     public bool RemoveChild(Container child)
@@ -29,14 +37,28 @@ public abstract class Container
         return true;
     }
 
+    /// <summary>Replaces <paramref name="oldChild"/> with <paramref name="newChild"/> at the same index.</summary>
+    public void ReplaceChild(Container oldChild, Container newChild)
+    {
+        int idx = Children.IndexOf(oldChild);
+        if (idx < 0) throw new InvalidOperationException("Container is not a child of this node.");
+        newChild.Parent?.RemoveChild(newChild);
+        idx = Children.IndexOf(oldChild);
+        Children[idx] = newChild;
+        newChild.Parent = this;
+        oldChild.Parent = null;
+    }
+
     public IEnumerable<Container> Descendants()
     {
-        var queue = new Queue<Container>(Children);
-        while (queue.Count > 0)
+        // Depth-first, pre-order: keeps the visual (left→right / top→bottom) order of windows.
+        var stack = new Stack<Container>();
+        for (int i = Children.Count - 1; i >= 0; i--) stack.Push(Children[i]);
+        while (stack.Count > 0)
         {
-            var node = queue.Dequeue();
+            var node = stack.Pop();
             yield return node;
-            foreach (var child in node.Children) queue.Enqueue(child);
+            for (int i = node.Children.Count - 1; i >= 0; i--) stack.Push(node.Children[i]);
         }
     }
 }

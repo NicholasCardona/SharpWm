@@ -3,27 +3,35 @@ using SharpWM.Common;
 namespace SharpWM.Core;
 
 /// <summary>
-/// Recieves commands and routes them to the correct manager,
-/// modifiing the WmState consequently.
+/// Receives commands and applies them to the <see cref="WmState"/>.
+/// Side effects on real windows (close, floating placement) go through the
+/// optional <see cref="IWindowApi"/>; layout/visibility is applied afterwards
+/// by <see cref="WindowManager"/>.
 /// </summary>
 public sealed class CommandDispatcher
 {
     private readonly WmState _state;
+    private readonly IWindowApi? _api;
+    private readonly TilingEngine _tiling;
 
-    public CommandDispatcher(WmState state)
+    public CommandDispatcher(WmState state, IWindowApi? api = null, TilingEngine? tiling = null)
     {
-        _state = state;
+        _state  = state;
+        _api    = api;
+        _tiling = tiling ?? new TilingEngine();
     }
 
     public CommandResult Dispatch(ICommand command) => command switch
     {
-        FocusWorkspaceCommand   c => HandleFocusWorkspace(c),
-        MoveToWorkspaceCommand  c => HandleMoveToWorkspace(c),
-        SetTilingDirectionCommand c => HandleSetTilingDirection(c),
-        CloseWindowCommand        _ => HandleCloseWindow(),
-        FocusCommand              c => HandleFocus(c),
-        MoveWindowCommand         c => HandleMoveWindow(c),
-        _ => CommandResult.Fail($"Comando non gestito: {command.GetType().Name}")
+        FocusWorkspaceCommand        c => HandleFocusWorkspace(c),
+        MoveToWorkspaceCommand       c => HandleMoveToWorkspace(c),
+        SetTilingDirectionCommand    c => HandleSetTilingDirection(c.Direction),
+        ToggleTilingDirectionCommand _ => HandleToggleTilingDirection(),
+        ToggleFloatingCommand        _ => HandleToggleFloating(),
+        CloseWindowCommand           _ => HandleCloseWindow(),
+        FocusCommand                 c => HandleFocus(c),
+        MoveWindowCommand            c => HandleMoveWindow(c),
+        _ => CommandResult.Fail($"Unhandled command: {command.GetType().Name}")
     };
 
     // ── Focus workspace ─────────────────────────────────────────
@@ -32,27 +40,27 @@ public sealed class CommandDispatcher
     {
         var target = _state.GetWorkspace(cmd.WorkspaceName);
         if (target is null)
-            return CommandResult.Fail($"Workspace '{cmd.WorkspaceName}' non trovato");
+            return CommandResult.Fail($"Workspace '{cmd.WorkspaceName}' not found");
 
-        // Disattiva il workspace corrente sullo stesso monitor
-        var monitor = _state.AllMonitors
-            .FirstOrDefault(m => m.Workspaces.Contains(target));
-
+        var monitor = target.Parent as MonitorContainer;
         if (monitor is null)
-            return CommandResult.Fail("Monitor non trovato per il workspace");
+            return CommandResult.Fail("Monitor not found for workspace");
 
-        foreach (var ws in monitor.Workspaces)
-            ws.IsActive = false;
-
-        target.IsActive = true;
-
-        // Focus alla prima finestra del workspace (se presente)
-        var firstWindow = target.Descendants()
-            .OfType<WindowContainer>()
-            .FirstOrDefault();
-
-        _state.SetFocus(firstWindow);
+        ActivateWorkspace(monitor, target);
         return CommandResult.Ok();
+    }
+
+    private void ActivateWorkspace(MonitorContainer monitor, WorkspaceContainer target)
+    {
+        foreach (var ws in monitor.Workspaces)
+            ws.IsActive = ws == target;
+
+        var toFocus = target.LastFocused is { } last && _state.WorkspaceOf(last) == target
+            ? last
+            : target.Windows.FirstOrDefault(w => !w.IsMinimized);
+
+        _state.SetFocus(toFocus);
+        _state.SetFocusedMonitor(monitor);
     }
 
     // ── Move to workspace ────────────────────────────────────────
@@ -64,27 +72,101 @@ public sealed class CommandDispatcher
 
         var target = _state.GetWorkspace(cmd.WorkspaceName);
         if (target is null)
-            return CommandResult.Fail($"Workspace '{cmd.WorkspaceName}' non trovato");
+            return CommandResult.Fail($"Workspace '{cmd.WorkspaceName}' not found");
 
         var window = _state.FocusedWindow;
-        window.Parent?.RemoveChild(window);
+        var source = _state.WorkspaceOf(window);
+        if (source == target)
+            return CommandResult.NoOp();
+
+        _state.DetachWindow(window);
         target.AddChild(window);
+        target.LastFocused = window;
+
+        if (target.IsActive)
+        {
+            // Target is visible on another monitor: focus follows the window.
+            _state.SetFocus(window);
+        }
+        else
+        {
+            // Window disappears from view: focus the next window of the source workspace.
+            var next = source?.LastFocused ?? source?.Windows.FirstOrDefault(w => !w.IsMinimized);
+            _state.SetFocus(next);
+            if (next is null && source?.Parent is MonitorContainer m)
+                _state.SetFocusedMonitor(m);
+        }
 
         return CommandResult.Ok();
     }
 
     // ── Tiling direction ─────────────────────────────────────────
 
-    private CommandResult HandleSetTilingDirection(SetTilingDirectionCommand cmd)
+    private CommandResult HandleToggleTilingDirection()
     {
-        if (_state.FocusedWindow is null)
+        if (_state.FocusedWindow?.Parent is not { } parent)
             return CommandResult.NoOp();
 
-        var ws = _state.WorkspaceOf(_state.FocusedWindow);
-        if (ws is null)
+        var current = DirectionOf(parent);
+        return HandleSetTilingDirection(current == Direction.Horizontal ? Direction.Vertical : Direction.Horizontal);
+    }
+
+    private CommandResult HandleSetTilingDirection(Direction direction)
+    {
+        var window = _state.FocusedWindow;
+        if (window?.Parent is not { } parent)
             return CommandResult.NoOp();
 
-        ws.TilingDirection = cmd.Direction;
+        if (DirectionOf(parent) == direction)
+            return CommandResult.NoOp();
+
+        int siblings = parent.Children.Count(c => c is not WindowContainer w || w.IsTiling);
+        if (siblings <= 1 || window.IsFloating)
+        {
+            SetDirection(parent, direction);
+            return CommandResult.Ok();
+        }
+
+        // Wrap the focused window in a new split: next windows opened while it is
+        // focused will be placed next to it in the requested direction.
+        var split = new SplitContainer { Direction = direction };
+        parent.ReplaceChild(window, split);
+        split.AddChild(window);
+        return CommandResult.Ok();
+    }
+
+    private static Direction DirectionOf(Container c) => c switch
+    {
+        WorkspaceContainer ws => ws.TilingDirection,
+        SplitContainer s      => s.Direction,
+        _ => Direction.Horizontal
+    };
+
+    private static void SetDirection(Container c, Direction direction)
+    {
+        if (c is WorkspaceContainer ws) ws.TilingDirection = direction;
+        else if (c is SplitContainer s) s.Direction = direction;
+    }
+
+    // ── Floating ─────────────────────────────────────────────────
+
+    private CommandResult HandleToggleFloating()
+    {
+        var window = _state.FocusedWindow;
+        if (window is null)
+            return CommandResult.NoOp();
+
+        window.IsFloating = !window.IsFloating;
+
+        if (window.IsFloating && _api is not null && _state.MonitorOf(window) is { } monitor)
+        {
+            var area = monitor.WorkingArea;
+            var bounds = window.LastFloatingBounds.IsEmpty
+                ? new Rect(area.X + area.Width / 6, area.Y + area.Height / 6, area.Width * 2 / 3, area.Height * 2 / 3)
+                : window.LastFloatingBounds;
+            _api.SetBounds(window.Handle, bounds);
+        }
+
         return CommandResult.Ok();
     }
 
@@ -92,12 +174,21 @@ public sealed class CommandDispatcher
 
     private CommandResult HandleCloseWindow()
     {
-        if (_state.FocusedWindow is null)
+        var window = _state.FocusedWindow;
+        if (window is null)
             return CommandResult.NoOp();
 
-        var window = _state.FocusedWindow;
-        window.Parent?.RemoveChild(window);
-        _state.SetFocus(null);
+        if (_api is not null)
+        {
+            // Ask the application to close; the window is removed from the tree
+            // when the destroy event arrives (the app may refuse, e.g. unsaved changes).
+            _api.Close(window.Handle);
+        }
+        else
+        {
+            _state.DetachWindow(window);
+            _state.SetFocus(null);
+        }
         return CommandResult.Ok();
     }
 
@@ -105,26 +196,37 @@ public sealed class CommandDispatcher
 
     private CommandResult HandleFocus(FocusCommand cmd)
     {
-        if (_state.FocusedWindow is null)
+        var focused = _state.FocusedWindow;
+        if (focused is null)
+        {
+            // Nothing focused: try to enter the monitor in that direction.
+            var current = _state.FocusedMonitor;
+            var other = current is null ? null : FindMonitor(current, cmd.Direction);
+            if (other?.ActiveWorkspace is { } ows)
+            {
+                _state.SetFocus(ows.LastFocused ?? ows.Windows.FirstOrDefault(w => w.IsTiling));
+                _state.SetFocusedMonitor(other);
+                return CommandResult.Ok();
+            }
+            return CommandResult.NoOp();
+        }
+
+        var target = FindNeighbour(focused, cmd.Direction);
+        if (target is not null)
+        {
+            _state.SetFocus(target);
+            return CommandResult.Ok();
+        }
+
+        // Nothing in this workspace: jump to the adjacent monitor.
+        var monitor = _state.MonitorOf(focused);
+        var next = monitor is null ? null : FindMonitor(monitor, cmd.Direction);
+        if (next?.ActiveWorkspace is not { } nextWs)
             return CommandResult.NoOp();
 
-        var ws = _state.WorkspaceOf(_state.FocusedWindow);
-        if (ws is null)
-            return CommandResult.NoOp();
-
-        var windows = ws.Descendants()
-            .OfType<WindowContainer>()
-            .ToList();
-
-        if (windows.Count < 2)
-            return CommandResult.NoOp();
-
-        int idx = windows.IndexOf(_state.FocusedWindow);
-        int next = cmd.Direction is Direction.Horizontal
-            ? (idx + 1) % windows.Count
-            : (idx - 1 + windows.Count) % windows.Count;
-
-        _state.SetFocus(windows[next]);
+        var nextWindow = nextWs.LastFocused ?? ClosestToEdge(nextWs, next, cmd.Direction);
+        _state.SetFocus(nextWindow);
+        if (nextWindow is null) _state.SetFocusedMonitor(next);
         return CommandResult.Ok();
     }
 
@@ -132,38 +234,107 @@ public sealed class CommandDispatcher
 
     private CommandResult HandleMoveWindow(MoveWindowCommand cmd)
     {
-        if (_state.FocusedWindow is null)
+        var window = _state.FocusedWindow;
+        if (window is null || !window.IsTiling)
             return CommandResult.NoOp();
 
-        var ws = _state.WorkspaceOf(_state.FocusedWindow);
-        if (ws is null)
+        var target = FindNeighbour(window, cmd.Direction);
+        if (target is not null)
+        {
+            WmState.SwapWindows(window, target);
+            return CommandResult.Ok();
+        }
+
+        // No neighbour: move the window to the adjacent monitor.
+        var monitor = _state.MonitorOf(window);
+        var next = monitor is null ? null : FindMonitor(monitor, cmd.Direction);
+        if (next?.ActiveWorkspace is not { } nextWs)
             return CommandResult.NoOp();
 
-        var windows = ws.Descendants()
-            .OfType<WindowContainer>()
-            .ToList();
-
-        if (windows.Count < 2)
-            return CommandResult.NoOp();
-
-        int idx = windows.IndexOf(_state.FocusedWindow);
-        int swapIdx = cmd.Direction is Direction.Horizontal
-            ? (idx + 1) % windows.Count
-            : (idx - 1 + windows.Count) % windows.Count;
-
-        // Scambia le posizioni nell'albero
-        var a = windows[idx];
-        var b = windows[swapIdx];
-        var parentA = a.Parent!;
-        var parentB = b.Parent!;
-        int posA = parentA.Children.IndexOf(a);
-        int posB = parentB.Children.IndexOf(b);
-
-        parentA.Children[posA] = b;
-        parentB.Children[posB] = a;
-        b.Parent = parentA;
-        a.Parent = parentB;
-
+        _state.DetachWindow(window);
+        nextWs.AddChild(window);
+        _state.SetFocus(window);
         return CommandResult.Ok();
+    }
+
+
+    // ── Geometry helpers ─────────────────────────────────────────
+
+    private IReadOnlyList<(WindowContainer Window, Rect Rect)> LayoutOf(WorkspaceContainer ws)
+    {
+        var monitor = ws.Parent as MonitorContainer;
+        var area = monitor?.WorkingArea ?? new Rect(0, 0, 1920, 1080);
+        return _tiling.Calculate(ws, area);
+    }
+
+    /// <summary>Nearest tiling window of the same workspace in the given direction.</summary>
+    private WindowContainer? FindNeighbour(WindowContainer window, MoveDirection direction)
+    {
+        var ws = _state.WorkspaceOf(window);
+        if (ws is null) return null;
+
+        var layout = LayoutOf(ws);
+        var self = layout.FirstOrDefault(l => l.Window == window);
+        if (self.Window is null)
+        {
+            // Floating / minimized window: fall back to the first tiling window.
+            return layout.Count > 0 ? layout[0].Window : null;
+        }
+
+        return layout
+            .Where(l => l.Window != window && IsInDirection(self.Rect, l.Rect, direction))
+            .OrderBy(l => Distance(self.Rect, l.Rect, direction))
+            .Select(l => l.Window)
+            .FirstOrDefault();
+    }
+
+    private WindowContainer? ClosestToEdge(WorkspaceContainer ws, MonitorContainer monitor, MoveDirection direction)
+    {
+        var layout = LayoutOf(ws);
+        if (layout.Count == 0) return null;
+        var area = monitor.WorkingArea;
+        return direction switch
+        {
+            MoveDirection.Right => layout.MinBy(l => l.Rect.X - area.X).Window,
+            MoveDirection.Left  => layout.MinBy(l => area.Right - l.Rect.Right).Window,
+            MoveDirection.Down  => layout.MinBy(l => l.Rect.Y - area.Y).Window,
+            _                   => layout.MinBy(l => area.Bottom - l.Rect.Bottom).Window,
+        };
+    }
+
+    private MonitorContainer? FindMonitor(MonitorContainer from, MoveDirection direction)
+    {
+        var a = from.Bounds;
+        return _state.AllMonitors
+            .Where(m => m != from && IsInDirection(a, m.Bounds, direction))
+            .OrderBy(m => Distance(a, m.Bounds, direction))
+            .FirstOrDefault();
+    }
+
+    private static bool IsInDirection(Rect from, Rect to, MoveDirection direction) => direction switch
+    {
+        MoveDirection.Left  => to.Right  <= from.X + 1      && OverlapsY(from, to),
+        MoveDirection.Right => to.X      >= from.Right - 1  && OverlapsY(from, to),
+        MoveDirection.Up    => to.Bottom <= from.Y + 1      && OverlapsX(from, to),
+        MoveDirection.Down  => to.Y      >= from.Bottom - 1 && OverlapsX(from, to),
+        _ => false
+    };
+
+    private static bool OverlapsX(Rect a, Rect b) => a.X < b.Right && b.X < a.Right;
+    private static bool OverlapsY(Rect a, Rect b) => a.Y < b.Bottom && b.Y < a.Bottom;
+
+    private static long Distance(Rect from, Rect to, MoveDirection direction)
+    {
+        long primary = direction switch
+        {
+            MoveDirection.Left  => from.X - to.Right,
+            MoveDirection.Right => to.X - from.Right,
+            MoveDirection.Up    => from.Y - to.Bottom,
+            _                   => to.Y - from.Bottom,
+        };
+        long secondary = direction is MoveDirection.Left or MoveDirection.Right
+            ? Math.Abs((from.Y + from.Height / 2) - (to.Y + to.Height / 2))
+            : Math.Abs((from.X + from.Width / 2) - (to.X + to.Width / 2));
+        return primary * 100_000 + secondary;
     }
 }
