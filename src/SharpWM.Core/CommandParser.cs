@@ -25,6 +25,7 @@ public static class CommandParser
             "move-workspace"   => ParseMoveWorkspace(parts),
             "tiling-direction" => ParseTilingDirection(parts),
             "toggle-floating"  => new ToggleFloatingCommand(),
+            "toggle-fullscreen" => new ToggleFullscreenCommand(),
             "resize"           => ParseResize(parts),
             "balance"          => new BalanceCommand(),
             "redraw"           => new RedrawCommand(),
