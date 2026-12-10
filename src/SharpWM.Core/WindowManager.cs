@@ -1,0 +1,367 @@
+using SharpWM.Common;
+
+namespace SharpWM.Core;
+
+/// <summary>
+/// Native window events the window manager reacts to.
+/// </summary>
+public enum WindowEventKind
+{
+    Shown,
+    Hidden,
+    Destroyed,
+    Focused,
+    MinimizeStart,
+    MinimizeEnd,
+    MoveSizeEnd,
+}
+
+/// <summary>
+/// Glue between the container tree and the real windows: reacts to OS events,
+/// executes commands and keeps the screen in sync with <see cref="WmState"/>
+/// (tiling the active workspaces, hiding the inactive ones).
+/// Not thread-safe: everything must run on the thread that owns the message loop.
+/// </summary>
+public sealed class WindowManager
+{
+    private readonly WmState _state;
+    private readonly IWindowApi _api;
+    private readonly TilingEngine _tiling;
+    private readonly CommandDispatcher _dispatcher;
+    private readonly Action<string> _log;
+
+    // Windows hidden by the WM because they belong to an inactive workspace.
+    private readonly HashSet<nint> _hiddenByUs = [];
+    // Hide/show events we caused ourselves and must ignore when they come back.
+    private readonly Dictionary<nint, int> _pendingHides = [];
+    private readonly Dictionary<nint, int> _pendingShows = [];
+
+    private nint _lastFocusedHandle;
+
+    public WmState State => _state;
+
+    /// <summary>Raised when the "exit" command is executed.</summary>
+    public event Action? ExitRequested;
+
+    public WindowManager(WmState state, IWindowApi api, TilingEngine tiling, Action<string>? log = null)
+    {
+        _state      = state;
+        _api        = api;
+        _tiling     = tiling;
+        _dispatcher = new CommandDispatcher(state, api, tiling);
+        _log        = log ?? (_ => { });
+    }
+
+    // ── Startup ──────────────────────────────────────────────────
+
+    /// <summary>
+    /// Adopts the windows that already exist when the WM starts.
+    /// </summary>
+    public void ManageExisting(IEnumerable<nint> handles, nint foreground)
+    {
+        foreach (var handle in handles)
+        {
+            if (_state.FindWindow(handle) is not null) continue;
+            var kind = _api.Classify(handle);
+            if (kind == WindowKind.Ignore) continue;
+
+            var bounds = _api.GetBounds(handle);
+            var monitor = MonitorAt(bounds) ?? _state.FocusedMonitor;
+            var ws = monitor?.ActiveWorkspace;
+            if (ws is null) continue;
+
+            var window = CreateWindow(handle, kind);
+            ws.AddChild(window);
+            _log($"Managed: '{window.Title}' [{window.ProcessName}] ({kind})");
+        }
+
+        var fg = _state.FindWindow(foreground) ?? _state.AllWindows.FirstOrDefault(w => !w.IsMinimized);
+        _state.SetFocus(fg);
+        _lastFocusedHandle = fg?.Handle ?? 0;
+        Redraw();
+    }
+
+    // ── Events ───────────────────────────────────────────────────
+
+    public void HandleEvent(WindowEventKind kind, nint handle)
+    {
+        switch (kind)
+        {
+            case WindowEventKind.Shown:         OnShown(handle); break;
+            case WindowEventKind.Hidden:        OnHidden(handle); break;
+            case WindowEventKind.Destroyed:     Unmanage(handle, "destroyed"); break;
+            case WindowEventKind.Focused:       OnFocused(handle); break;
+            case WindowEventKind.MinimizeStart: OnMinimize(handle, true); break;
+            case WindowEventKind.MinimizeEnd:   OnMinimize(handle, false); break;
+            case WindowEventKind.MoveSizeEnd:   OnMoveSizeEnd(handle); break;
+        }
+    }
+
+    private void OnShown(nint handle)
+    {
+        if (Consume(_pendingShows, handle)) return;
+
+        var existing = _state.FindWindow(handle);
+        if (existing is not null)
+        {
+            // The application re-showed a window that lives on a hidden workspace
+            // (e.g. restored from the tray): bring its workspace into view.
+            var ws = _state.WorkspaceOf(existing);
+            if (ws is not null && !ws.IsActive)
+            {
+                _hiddenByUs.Remove(handle);
+                ActivateWorkspaceOf(existing);
+                Redraw();
+            }
+            return;
+        }
+
+        TryManage(handle);
+    }
+
+    private void OnHidden(nint handle)
+    {
+        if (Consume(_pendingHides, handle)) return;
+        if (_hiddenByUs.Contains(handle)) return;
+        Unmanage(handle, "hidden");
+    }
+
+    private void OnFocused(nint handle)
+    {
+        var window = _state.FindWindow(handle) ?? TryManage(handle);
+        if (window is null) return;
+
+        _lastFocusedHandle = handle;
+        if (_state.FocusedWindow == window) return;
+
+        _state.SetFocus(window);
+        var ws = _state.WorkspaceOf(window);
+        if (ws is not null && !ws.IsActive)
+        {
+            ActivateWorkspaceOf(window);
+            Redraw();
+        }
+    }
+
+    private void OnMinimize(nint handle, bool minimized)
+    {
+        var window = _state.FindWindow(handle);
+        if (window is null || window.IsMinimized == minimized) return;
+
+        window.IsMinimized = minimized;
+        if (!minimized)
+            _state.SetFocus(window);
+        Redraw();
+    }
+
+    private void OnMoveSizeEnd(nint handle)
+    {
+        var window = _state.FindWindow(handle);
+        if (window is null) return;
+
+        if (window.IsFloating)
+        {
+            window.LastFloatingBounds = _api.GetBounds(handle);
+            return;
+        }
+
+        // A tiled window was dragged: if it was dropped on another tiled window
+        // of the same workspace, swap them. Then snap everything back in place.
+        var ws = _state.WorkspaceOf(window);
+        if (ws?.Parent is MonitorContainer monitor)
+        {
+            var bounds = _api.GetBounds(handle);
+            int cx = bounds.X + bounds.Width / 2, cy = bounds.Y + bounds.Height / 2;
+            var drop = _tiling.Calculate(ws, monitor.WorkingArea)
+                .FirstOrDefault(l => l.Window != window && l.Rect.Contains(cx, cy));
+            if (drop.Window is not null)
+                WmState.SwapWindows(window, drop.Window);
+        }
+
+        Redraw();
+    }
+
+    // ── Commands ─────────────────────────────────────────────────
+
+    /// <summary>Parses and executes a command string (from a keybinding).</summary>
+    public CommandResult ExecuteCommand(string commandText)
+    {
+        ICommand command;
+        try
+        {
+            command = CommandParser.Parse(commandText);
+        }
+        catch (ArgumentException ex)
+        {
+            return CommandResult.Fail(ex.Message);
+        }
+        return Execute(command);
+    }
+
+    public CommandResult Execute(ICommand command)
+    {
+        switch (command)
+        {
+            case ExitCommand:
+                ExitRequested?.Invoke();
+                return CommandResult.Ok();
+            case RedrawCommand:
+                Redraw();
+                return CommandResult.Ok();
+        }
+
+        var result = _dispatcher.Dispatch(command);
+        if (result.Success)
+            Redraw();
+        return result;
+    }
+
+    // ── Layout ───────────────────────────────────────────────────
+
+    /// <summary>
+    /// Applies the state to the screen: shows and tiles the windows of the active
+    /// workspaces, hides the ones of inactive workspaces, syncs the OS focus.
+    /// </summary>
+    public void Redraw()
+    {
+        foreach (var monitor in _state.AllMonitors)
+        {
+            // Hide first, then show: avoids briefly stacking two workspaces.
+            foreach (var ws in monitor.Workspaces.Where(w => !w.IsActive))
+                foreach (var window in ws.Windows)
+                    HideWindow(window);
+
+            var active = monitor.ActiveWorkspace;
+            if (active is null) continue;
+
+            foreach (var window in active.Windows)
+                ShowWindow(window);
+
+            foreach (var (window, rect) in _tiling.Calculate(active, monitor.WorkingArea))
+                _api.SetBounds(window.Handle, rect);
+        }
+
+        SyncFocus();
+    }
+
+    /// <summary>Shows every window hidden by the WM. Call before exiting.</summary>
+    public void RestoreAll()
+    {
+        foreach (var handle in _hiddenByUs.ToList())
+            _api.Show(handle);
+        _hiddenByUs.Clear();
+    }
+
+    private void SyncFocus()
+    {
+        var focused = _state.FocusedWindow;
+        if (focused is null || focused.Handle == _lastFocusedHandle) return;
+        if (_state.WorkspaceOf(focused) is not { IsActive: true }) return;
+
+        _lastFocusedHandle = focused.Handle;
+        _api.Focus(focused.Handle);
+    }
+
+    private void HideWindow(WindowContainer window)
+    {
+        if (!_hiddenByUs.Add(window.Handle)) return;
+        Increment(_pendingHides, window.Handle);
+        // A hidden window loses the OS focus: it must be re-focused when shown again.
+        if (_lastFocusedHandle == window.Handle) _lastFocusedHandle = 0;
+        _api.Hide(window.Handle);
+    }
+
+    private void ShowWindow(WindowContainer window)
+    {
+        if (!_hiddenByUs.Remove(window.Handle)) return;
+        Increment(_pendingShows, window.Handle);
+        _api.Show(window.Handle);
+    }
+
+    // ── Tree helpers ─────────────────────────────────────────────
+
+    private WindowContainer? TryManage(nint handle)
+    {
+        if (handle == 0 || _state.FindWindow(handle) is not null) return null;
+
+        var kind = _api.Classify(handle);
+        if (kind == WindowKind.Ignore) return null;
+
+        var monitor = _state.FocusedMonitor;
+        var ws = monitor?.ActiveWorkspace;
+        if (ws is null) return null;
+
+        var window = CreateWindow(handle, kind);
+
+        // Insert next to the focused window (respecting its split), otherwise append.
+        var focused = _state.FocusedWindow;
+        if (focused is { IsTiling: true, Parent: { } parent } && _state.WorkspaceOf(focused) == ws)
+            parent.InsertChild(parent.Children.IndexOf(focused) + 1, window);
+        else
+            ws.AddChild(window);
+
+        _state.SetFocus(window);
+        _log($"Managed: '{window.Title}' [{window.ProcessName}] ({kind})");
+        Redraw();
+        return window;
+    }
+
+    private WindowContainer CreateWindow(nint handle, WindowKind kind) => new()
+    {
+        Handle      = handle,
+        Title       = _api.GetTitle(handle),
+        ProcessName = _api.GetProcessName(handle),
+        IsFloating  = kind == WindowKind.Float,
+        IsMinimized = _api.IsMinimized(handle),
+    };
+
+    private void Unmanage(nint handle, string reason)
+    {
+        _pendingHides.Remove(handle);
+        _pendingShows.Remove(handle);
+        _hiddenByUs.Remove(handle);
+
+        var window = _state.FindWindow(handle);
+        if (window is null) return;
+
+        var ws = _state.WorkspaceOf(window);
+        bool wasFocused = _state.FocusedWindow == window;
+        _state.DetachWindow(window);
+        _log($"Unmanaged ({reason}): '{window.Title}'");
+
+        if (wasFocused)
+        {
+            var next = ws?.LastFocused ?? ws?.Windows.FirstOrDefault(w => !w.IsMinimized);
+            _state.SetFocus(next);
+            if (_lastFocusedHandle == handle) _lastFocusedHandle = 0;
+        }
+
+        Redraw();
+    }
+
+    private void ActivateWorkspaceOf(WindowContainer window)
+    {
+        var ws = _state.WorkspaceOf(window);
+        if (ws?.Parent is not MonitorContainer monitor) return;
+        foreach (var w in monitor.Workspaces)
+            w.IsActive = w == ws;
+        _state.SetFocus(window);
+    }
+
+    private MonitorContainer? MonitorAt(Rect bounds)
+    {
+        int cx = bounds.X + bounds.Width / 2, cy = bounds.Y + bounds.Height / 2;
+        return _state.AllMonitors.FirstOrDefault(m => m.Bounds.Contains(cx, cy));
+    }
+
+
+    private static void Increment(Dictionary<nint, int> map, nint handle) =>
+        map[handle] = map.GetValueOrDefault(handle) + 1;
+
+    private static bool Consume(Dictionary<nint, int> map, nint handle)
+    {
+        if (!map.TryGetValue(handle, out var n) || n <= 0) return false;
+        if (n == 1) map.Remove(handle); else map[handle] = n - 1;
+        return true;
+    }
+}

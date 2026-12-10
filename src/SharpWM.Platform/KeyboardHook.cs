@@ -1,14 +1,16 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using SharpWM.Common;
-using Windows.Win32;
-using Windows.Win32.UI.Input.KeyboardAndMouse;
+using static SharpWM.Platform.NativeMethods;
 
 namespace SharpWM.Platform;
 
 /// <summary>
-/// Registra hotkey globali con RegisterHotKey e le espone come eventi.
+/// Registers global hotkeys with RegisterHotKey. The WM_HOTKEY messages are
+/// posted to the message queue of the thread that called <see cref="Register"/>,
+/// so registration must happen on the thread that runs <see cref="MessageLoop"/>.
 /// </summary>
-[SupportedOSPlatform("windows6.0.6000")]
+[SupportedOSPlatform("windows10.0.17763.0")]
 public sealed class KeyboardHook : IDisposable
 {
     private readonly Dictionary<int, Action> _bindings = [];
@@ -17,19 +19,15 @@ public sealed class KeyboardHook : IDisposable
 
     public event Action<string>? OnError;
 
-    /// <summary>
-    /// Registra una combinazione di tasti. Restituisce false se già occupata dal sistema.
-    /// </summary>
-    public bool Register(KeyModifiers modifiers, uint virtualKey, Action callback)
+    /// <summary>Registers a key combination. Returns false if already taken by another program.</summary>
+    public bool Register(KeyModifiers modifiers, uint virtualKey, Action callback, string? description = null)
     {
         int id = _nextId++;
 
-        // HOT_KEY_MODIFIERS è internal in CsWin32 — cast esplicito tramite uint
-        var csModifiers = (HOT_KEY_MODIFIERS)(uint)modifiers;
-
-        if (!PInvoke.RegisterHotKey(default, id, csModifiers, virtualKey))
+        if (!RegisterHotKey(0, id, (uint)modifiers | MOD_NOREPEAT, virtualKey))
         {
-            OnError?.Invoke($"Impossibile registrare hotkey id={id} vk={virtualKey}");
+            int err = Marshal.GetLastWin32Error();
+            OnError?.Invoke($"Cannot register hotkey '{description ?? $"vk={virtualKey}"}' (error {err}: already in use?)");
             return false;
         }
 
@@ -37,20 +35,14 @@ public sealed class KeyboardHook : IDisposable
         return true;
     }
 
-    /// <summary>
-    /// Rimuove tutte le hotkey registrate.
-    /// </summary>
     public void UnregisterAll()
     {
         foreach (var id in _bindings.Keys)
-            PInvoke.UnregisterHotKey(default, id);
-
+            UnregisterHotKey(0, id);
         _bindings.Clear();
     }
 
-    /// <summary>
-    /// Chiamato dal message loop quando arriva WM_HOTKEY.
-    /// </summary>
+    /// <summary>Called by the message loop when WM_HOTKEY arrives.</summary>
     public void HandleHotKey(int id)
     {
         if (_bindings.TryGetValue(id, out var action))

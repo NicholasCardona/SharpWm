@@ -79,4 +79,33 @@ public class WmStartupTests
 
         Assert.Equal(2, state.AllMonitors.Count());
     }
+
+    [Fact]
+    public void Initialize_MultiMonitor_EachMonitorHasAnActiveWorkspace()
+    {
+        var state = new WmState();
+        var config = new WmConfig
+        {
+            Workspaces = [new() { Name = "1" }, new() { Name = "2" }, new() { Name = "3" }]
+        };
+        var second = new MonitorContainer { DeviceName = "DISPLAY2", Bounds = new Rect(1920, 0, 1920, 1080) };
+
+        WmStartup.Initialize(state, config, [MakeMonitor("DISPLAY1"), second]);
+
+        Assert.All(state.AllMonitors, m => Assert.NotNull(m.ActiveWorkspace));
+        Assert.Equal("1", state.GetMonitor("DISPLAY1")!.ActiveWorkspace!.Name);
+        Assert.Equal("2", second.ActiveWorkspace!.Name);
+    }
+
+    [Fact]
+    public void Initialize_MoreMonitorsThanWorkspaces_CreatesExtraWorkspaces()
+    {
+        var state = new WmState();
+        var config = new WmConfig { Workspaces = [new() { Name = "1" }] };
+        var second = new MonitorContainer { DeviceName = "DISPLAY2", Bounds = new Rect(1920, 0, 1920, 1080) };
+
+        WmStartup.Initialize(state, config, [MakeMonitor("DISPLAY1"), second]);
+
+        Assert.NotNull(second.ActiveWorkspace);
+    }
 }

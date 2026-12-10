@@ -7,15 +7,56 @@ A tiling window manager for Windows, written in C#. Inspired by [GlazeWM](https:
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D4)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
 
-> ⚠️ **Work in progress.** Core architecture is in place, first features are being implemented.
+> ⚠️ **Work in progress.**
 
-## Features (planned v1)
+## Features
 
-- Tiling layout (horizontal / vertical split)
-- Global keybinding system
-- Multi-monitor support
-- Workspace management
-- YAML configuration
+- Tiling layout with nested horizontal / vertical splits
+- Global keybindings (YAML-configurable)
+- Workspaces (windows of inactive workspaces are hidden and restored on switch)
+- Multi-monitor: one active workspace per monitor, focus/move across monitors
+- Floating windows (dialogs and fixed-size windows float automatically)
+- Drag a tiled window onto another one to swap them
+- Per-monitor DPI aware, respects the taskbar (monitor working area)
+- All hidden windows are restored when SharpWM exits (Ctrl+C, console closed, `exit` command)
+
+## Usage
+
+Run `SharpWM.exe` (or `dotnet run --project src/SharpWM`). On first start a default
+configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
+
+### Commands
+
+| Command | Description |
+|---|---|
+| `focus --workspace <name>` | Switch to a workspace |
+| `focus --direction left\|right\|up\|down` | Focus the nearest window in that direction (crosses monitors) |
+| `move --workspace <name>` | Send the focused window to a workspace |
+| `move --direction left\|right\|up\|down` | Swap the focused window with its neighbour (or move it to the next monitor) |
+| `tiling-direction toggle\|horizontal\|vertical` | Change where the next window opens relative to the focused one |
+| `toggle-floating` | Float / tile the focused window |
+| `close` | Close the focused window |
+| `redraw` | Re-apply the layout |
+| `exit` | Quit SharpWM, restoring all windows |
+
+### Default keybindings
+
+| Keys | Action |
+|---|---|
+| `Alt+1..5` | Focus workspace |
+| `Alt+Shift+1..5` | Move window to workspace |
+| `Alt+H/J/K/L` | Focus left / down / up / right |
+| `Alt+Shift+H/J/K/L` | Move window left / down / up / right |
+| `Alt+V` | Toggle tiling direction |
+| `Alt+Shift+Space` | Toggle floating |
+| `Alt+Shift+Q` | Close window |
+| `Alt+Shift+R` | Redraw |
+| `Alt+Shift+E` | Exit |
+
+### Known limitations
+
+- Windows of elevated (administrator) processes cannot be moved unless SharpWM itself runs as administrator.
+- A hotkey already registered by another program cannot be used (a message is printed at startup).
 
 ## Architecture
 
@@ -25,7 +66,7 @@ SharpWM/
 │   ├── SharpWM.Common/     # Shared types: container tree, WmState, Rect
 │   ├── SharpWM.Platform/   # Windows API interop (monitors, windows, hotkeys)
 │   ├── SharpWM.Config/     # YAML config parsing
-│   ├── SharpWM.Core/       # Command dispatcher, event loop
+│   ├── SharpWM.Core/       # Commands, tiling engine, WindowManager (events → layout)
 │   └── SharpWM/            # Entry point
 └── tests/
     └── SharpWM.Tests/      # Unit tests (xUnit)

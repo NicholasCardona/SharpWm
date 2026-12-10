@@ -1,38 +1,55 @@
 namespace SharpWM.Common;
 
 /// <summary>
-/// WM Central State. 
-/// Contains the container's tree referred to the focused window.
+/// WM Central State.
+/// Contains the container tree and the focused window.
 /// </summary>
 public sealed class WmState
 {
     public RootContainer Root { get; } = new();
     public WindowContainer? FocusedWindow { get; private set; }
 
+    /// <summary>Monitor that receives new windows / workspace commands when nothing is focused.</summary>
+    public MonitorContainer? FocusedMonitor =>
+        (FocusedWindow is not null ? MonitorOf(FocusedWindow) : null)
+        ?? _lastFocusedMonitor
+        ?? Root.Monitors.FirstOrDefault(m => m.IsPrimary)
+        ?? Root.Monitors.FirstOrDefault();
+
+    private MonitorContainer? _lastFocusedMonitor;
 
     public void AddMonitor(MonitorContainer monitor) => Root.AddChild(monitor);
     public MonitorContainer? GetMonitor(string deviceName) => Root.Monitors.FirstOrDefault(m => m.DeviceName == deviceName);
     public IEnumerable<MonitorContainer> AllMonitors => Root.Monitors;
 
-
     public WorkspaceContainer? GetWorkspace(string name) => Root.Descendants().OfType<WorkspaceContainer>().FirstOrDefault(w => w.Name == name);
+    public IEnumerable<WorkspaceContainer> AllWorkspaces => Root.Descendants().OfType<WorkspaceContainer>();
     public WorkspaceContainer? GetActiveWorkspace(MonitorContainer monitor) => monitor.ActiveWorkspace;
-
 
     public WindowContainer? FindWindow(nint handle) => Root.Descendants().OfType<WindowContainer>().FirstOrDefault(w => w.Handle == handle);
     public IEnumerable<WindowContainer> AllWindows => Root.Descendants().OfType<WindowContainer>();
+
     public void SetFocus(WindowContainer? window)
     {
         FocusedWindow = window;
+        if (window is null) return;
+
+        var ws = WorkspaceOf(window);
+        if (ws is not null) ws.LastFocused = window;
+
+        var monitor = MonitorOf(window);
+        if (monitor is not null) _lastFocusedMonitor = monitor;
     }
 
+    /// <summary>Marks a monitor as focused (e.g. after switching to an empty workspace).</summary>
+    public void SetFocusedMonitor(MonitorContainer monitor) => _lastFocusedMonitor = monitor;
+
     // ── Utility ─────────────────────────────────────────────────
-    /// <summary>
-    /// Returns the workspace that contains the specified window.
-    /// </summary>
-    public WorkspaceContainer? WorkspaceOf(WindowContainer window)
+
+    /// <summary>Returns the workspace that contains the specified container.</summary>
+    public WorkspaceContainer? WorkspaceOf(Container container)
     {
-        Container? current = window.Parent;
+        Container? current = container.Parent;
         while (current is not null)
         {
             if (current is WorkspaceContainer ws) return ws;
@@ -40,17 +57,65 @@ public sealed class WmState
         }
         return null;
     }
-    /// <summary>
-    /// Returns the montitor that contains the specified window.
-    /// </summary>
-    public MonitorContainer? MonitorOf(WindowContainer window)
+
+    /// <summary>Returns the monitor that contains the specified container.</summary>
+    public MonitorContainer? MonitorOf(Container container)
     {
-        Container? current = window.Parent;
+        Container? current = container.Parent;
         while (current is not null)
         {
             if (current is MonitorContainer m) return m;
             current = current.Parent;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Removes a window from the tree and cleans up the split containers left behind
+    /// (empty splits are removed, splits with a single child are flattened).
+    /// </summary>
+    public void DetachWindow(WindowContainer window)
+    {
+        var parent = window.Parent;
+        if (parent is null) return;
+
+        var ws = WorkspaceOf(window);
+        if (ws?.LastFocused == window) ws.LastFocused = null;
+
+        parent.RemoveChild(window);
+        Normalize(parent);
+    }
+
+    /// <summary>Collapses empty / single-child split containers starting from <paramref name="node"/> upwards.</summary>
+    public static void Normalize(Container? node)
+    {
+        while (node is SplitContainer split)
+        {
+            var parent = split.Parent;
+            if (parent is null) return;
+
+            if (split.Children.Count == 0)
+                parent.RemoveChild(split);
+            else if (split.Children.Count == 1)
+                parent.ReplaceChild(split, split.Children[0]);
+            else
+                return;
+
+            node = parent;
+        }
+    }
+
+    /// <summary>Swaps the positions of two windows in the tree.</summary>
+    public static void SwapWindows(WindowContainer a, WindowContainer b)
+    {
+        var parentA = a.Parent ?? throw new InvalidOperationException("Window is not attached.");
+        var parentB = b.Parent ?? throw new InvalidOperationException("Window is not attached.");
+        int posA = parentA.Children.IndexOf(a);
+        int posB = parentB.Children.IndexOf(b);
+
+        parentA.Children[posA] = b;
+        parentB.Children[posB] = a;
+        b.Parent = parentA;
+        a.Parent = parentB;
     }
 }
