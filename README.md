@@ -53,6 +53,23 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `Alt+Shift+R` | Redraw |
 | `Alt+Shift+E` | Exit |
 
+### Window rules
+
+Rules in `window_rules` are applied to every new window (and to the windows found at startup).
+`match_process`, `match_class` and `match_title` are case-insensitive regular expressions;
+all the ones set must match. Rules are evaluated in order: the first rule that sets
+`action` decides it, the first that sets `workspace` decides that.
+
+```yaml
+window_rules:
+  - match_process: "^Spotify$"
+    workspace: "5"          # always open Spotify on workspace 5
+  - match_class: "^#32770$"
+    action: float           # ignore | float | tile
+  - match_title: "Picture in picture"
+    action: float
+```
+
 ### Known limitations
 
 - Windows of elevated (administrator) processes cannot be moved unless SharpWM itself runs as administrator.

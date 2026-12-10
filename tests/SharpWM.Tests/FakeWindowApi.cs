@@ -23,8 +23,13 @@ public sealed class FakeWindowApi : IWindowApi
     }
 
     public WindowKind Classify(nint handle) => Kinds.GetValueOrDefault(handle, WindowKind.Ignore);
-    public string GetTitle(nint handle) => $"Window {handle}";
-    public string GetProcessName(nint handle) => "test";
+    public string GetTitle(nint handle) => Titles.GetValueOrDefault(handle, $"Window {handle}");
+    public Dictionary<nint, string> Processes { get; } = [];
+    public Dictionary<nint, string> Classes { get; } = [];
+    public Dictionary<nint, string> Titles { get; } = [];
+
+    public string GetProcessName(nint handle) => Processes.GetValueOrDefault(handle, "test");
+    public string GetClassName(nint handle) => Classes.GetValueOrDefault(handle, "TestClass");
     public bool IsMinimized(nint handle) => Minimized.Contains(handle);
     public Rect GetBounds(nint handle) => Bounds.GetValueOrDefault(handle);
 

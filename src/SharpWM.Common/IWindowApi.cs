@@ -22,6 +22,7 @@ public interface IWindowApi
     WindowKind Classify(nint handle);
     string GetTitle(nint handle);
     string GetProcessName(nint handle);
+    string GetClassName(nint handle);
     bool IsMinimized(nint handle);
     Rect GetBounds(nint handle);
 
