@@ -13,6 +13,10 @@ public static class CommandParser
         if (parts.Length == 0)
             throw new ArgumentException($"Empty command: '{raw}'");
 
+        // exec takes the rest of the line verbatim (paths and arguments may contain spaces).
+        if (parts[0].Equals("exec", StringComparison.OrdinalIgnoreCase))
+            return ParseExec(raw.Trim()[4..]);
+
         return parts[0].ToLowerInvariant() switch
         {
             "focus"            => ParseFocus(parts),
@@ -27,6 +31,37 @@ public static class CommandParser
             "exit"             => new ExitCommand(),
             _ => throw new ArgumentException($"Unknown command: '{parts[0]}'")
         };
+    }
+
+    /// <summary>
+    /// Splits a command line in file + arguments. The file may be quoted:
+    /// <c>"C:\Program Files\App\app.exe" --flag</c>.
+    /// </summary>
+    private static ExecCommand ParseExec(string commandLine)
+    {
+        var line = commandLine.Trim();
+        if (line.Length == 0)
+            throw new ArgumentException("exec: missing program");
+
+        string file, args;
+        if (line[0] == '"')
+        {
+            int end = line.IndexOf('"', 1);
+            if (end < 0)
+                throw new ArgumentException($"exec: unterminated quote in '{commandLine.Trim()}'");
+            file = line[1..end];
+            args = line[(end + 1)..].Trim();
+        }
+        else
+        {
+            int space = line.IndexOf(' ');
+            file = space < 0 ? line : line[..space];
+            args = space < 0 ? string.Empty : line[(space + 1)..].Trim();
+        }
+
+        if (file.Length == 0)
+            throw new ArgumentException("exec: missing program");
+        return new ExecCommand(file, args);
     }
 
     private static ICommand ParseFocus(string[] parts)

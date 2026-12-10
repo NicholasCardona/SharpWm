@@ -51,9 +51,12 @@ public sealed class WindowManager
     /// <summary>Raised when the "exit" command is executed.</summary>
     public event Action? ExitRequested;
 
+    private readonly IProcessLauncher? _launcher;
+
     public WindowManager(WmState state, IWindowApi api, TilingEngine tiling, Action<string>? log = null,
-        WindowRules? rules = null)
+        WindowRules? rules = null, IProcessLauncher? launcher = null)
     {
+        _launcher   = launcher;
         _rules      = rules ?? WindowRules.Empty;
         _state      = state;
         _api        = api;
@@ -242,6 +245,8 @@ public sealed class WindowManager
             case RedrawCommand:
                 Redraw();
                 return CommandResult.Ok();
+            case ExecCommand exec:
+                return Exec(exec);
         }
 
         var before = _state.FocusedWorkspace;
@@ -253,6 +258,22 @@ public sealed class WindowManager
                 _log($"Workspace {after.Label}");
         }
         return result;
+    }
+
+    private CommandResult Exec(ExecCommand exec)
+    {
+        if (_launcher is null)
+            return CommandResult.Fail("exec is not available");
+        try
+        {
+            _launcher.Launch(exec.File, exec.Arguments);
+            _log($"Started: {exec.File} {exec.Arguments}".TrimEnd());
+            return CommandResult.Ok();
+        }
+        catch (Exception ex)
+        {
+            return CommandResult.Fail($"Cannot start '{exec.File}': {ex.Message}");
+        }
     }
 
     // ── Layout ───────────────────────────────────────────────────

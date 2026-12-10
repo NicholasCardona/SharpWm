@@ -147,6 +147,11 @@ public static class ConfigLoader
             command: "toggle-floating"
           - binding: "alt+shift+r"
             command: "redraw"
+          # Programs
+          - binding: "alt+enter"
+            command: "exec wt"
+          - binding: "alt+e"
+            command: "exec explorer"
           # Windows / WM
           - binding: "alt+shift+q"
             command: "close"

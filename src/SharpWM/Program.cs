@@ -65,7 +65,8 @@ catch (ConfigException ex)
 
 var api    = new WindowService();
 var tiling = new TilingEngine(config.Gaps.Inner, config.Gaps.Outer);
-var wm     = new WindowManager(state, api, tiling, msg => Console.WriteLine($"[SharpWM] {msg}"), rules);
+var wm     = new WindowManager(state, api, tiling, msg => Console.WriteLine($"[SharpWM] {msg}"), rules,
+    new ProcessLauncher());
 var loop   = new MessageLoop();
 
 wm.ExitRequested += loop.Quit;
