@@ -38,6 +38,7 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `resize --width\|--height <±N%\|±Npx>` | Grow / shrink the focused tiled window (% of the monitor) |
 | `balance` | Reset all sizes in the workspace to equal shares |
 | `toggle-floating` | Float / tile the focused window |
+| `exec <program> [args]` | Start a program, document, URL or protocol (e.g. `exec wt`, `exec "C:\Tools\my app.exe" -x`, `exec ms-settings:`) |
 | `close` | Close the focused window |
 | `redraw` | Re-apply the layout |
 | `exit` | Quit SharpWM, restoring all windows |
@@ -57,6 +58,8 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `Alt+I` / `Alt+O` | Shrink / grow height |
 | `Alt+Shift+B` | Balance sizes |
 | `Alt+Shift+Space` | Toggle floating |
+| `Alt+Enter` | Open Windows Terminal |
+| `Alt+E` | Open File Explorer |
 | `Alt+Shift+Q` | Close window |
 | `Alt+Shift+R` | Redraw |
 | `Alt+Shift+E` | Exit |

@@ -45,6 +45,12 @@ public record ToggleFloatingCommand : ICommand;
 /// <summary>Closes the focused window.</summary>
 public record CloseWindowCommand : ICommand;
 
+/// <summary>
+/// Starts a program. <see cref="File"/> is the executable (or document / URL),
+/// <see cref="Arguments"/> the rest of the command line.
+/// </summary>
+public record ExecCommand(string File, string Arguments) : ICommand;
+
 /// <summary>Re-applies the layout and re-scans windows.</summary>
 public record RedrawCommand : ICommand;
 
