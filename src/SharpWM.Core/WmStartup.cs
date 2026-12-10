@@ -74,6 +74,56 @@ public static class WmStartup
         state.SetFocusedMonitor(ordered[0]);
     }
 
+    /// <summary>
+    /// Brings the workspaces in line with a reloaded config: new workspaces are
+    /// created (on their bound monitor, or the primary one), display names and
+    /// order are updated, and workspaces no longer in the config are removed when
+    /// they are empty and not visible. Returns the names of the workspaces kept
+    /// although they are no longer configured.
+    /// </summary>
+    public static IReadOnlyList<string> SyncWorkspaces(WmState state, WmConfig config)
+    {
+        var configs = (config.Workspaces.Count > 0 ? config.Workspaces : DefaultWorkspaces())
+            .Where(w => !string.IsNullOrWhiteSpace(w.Name))
+            .DistinctBy(w => w.Name)
+            .ToList();
+
+        var monitors = state.AllMonitors.ToList();
+        var spatial = monitors.OrderBy(m => m.Bounds.X).ThenBy(m => m.Bounds.Y).ToList();
+        var primary = monitors.FirstOrDefault(m => m.IsPrimary) ?? spatial.FirstOrDefault();
+        if (primary is null) return [];
+
+        for (int i = 0; i < configs.Count; i++)
+        {
+            var cfg = configs[i];
+            var ws = state.GetWorkspace(cfg.Name);
+            if (ws is null)
+            {
+                var target = cfg.BindToMonitor is int idx && idx >= 1 && idx <= spatial.Count
+                    ? spatial[idx - 1]
+                    : primary;
+                ws = new WorkspaceContainer { Name = cfg.Name, IsActive = !target.Workspaces.Any() };
+                target.AddChild(ws);
+            }
+            ws.DisplayName = cfg.DisplayName;
+            ws.Order = i;
+        }
+
+        var configured = configs.Select(c => c.Name).ToHashSet();
+        var kept = new List<string>();
+        foreach (var ws in state.AllWorkspaces.Where(w => !configured.Contains(w.Name)).ToList())
+        {
+            if (ws.IsActive || ws.Windows.Any() || ws.Parent is not MonitorContainer m || m.Workspaces.Count() < 2)
+            {
+                kept.Add(ws.Name);
+                ws.Order = configs.Count + kept.Count;
+                continue;
+            }
+            m.RemoveChild(ws);
+        }
+        return kept;
+    }
+
     private static List<WorkspaceConfig> DefaultWorkspaces() =>
         Enumerable.Range(1, 5)
             .Select(i => new WorkspaceConfig { Name = i.ToString() })

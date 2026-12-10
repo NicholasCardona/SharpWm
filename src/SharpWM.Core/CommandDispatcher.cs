@@ -54,7 +54,8 @@ public sealed class CommandDispatcher
         switch (name.ToLowerInvariant())
         {
             case "recent":
-                return _state.RecentWorkspace;
+                // May have been removed by a config reload.
+                return _state.RecentWorkspace is { Parent: MonitorContainer } recent ? recent : null;
             case "next":
             case "prev":
             case "previous":

@@ -26,8 +26,8 @@ public sealed class WindowManager
 {
     private readonly WmState _state;
     private readonly IWindowApi _api;
-    private readonly TilingEngine _tiling;
-    private readonly CommandDispatcher _dispatcher;
+    private TilingEngine _tiling;
+    private CommandDispatcher _dispatcher;
     private readonly Action<string> _log;
     private WindowRules _rules;
 
@@ -50,6 +50,12 @@ public sealed class WindowManager
     private const int MouseResizeThreshold = 4;
 
     public WmState State => _state;
+
+    /// <summary>
+    /// Executed by the "reload-config" command: reloads the configuration
+    /// (set by the host, which owns the config file and the hotkeys).
+    /// </summary>
+    public Func<CommandResult>? ReloadConfig { get; set; }
 
     /// <summary>Raised when the "exit" command is executed.</summary>
     public event Action? ExitRequested;
@@ -255,6 +261,8 @@ public sealed class WindowManager
                 return CommandResult.Ok();
             case ExecCommand exec:
                 return Exec(exec);
+            case ReloadConfigCommand:
+                return ReloadConfig?.Invoke() ?? CommandResult.Fail("reload-config is not available");
         }
 
         var before = _state.FocusedWorkspace;
@@ -266,6 +274,18 @@ public sealed class WindowManager
                 _log($"Workspace {after.Label}");
         }
         return result;
+    }
+
+    /// <summary>
+    /// Applies new layout settings and window rules (after a config reload),
+    /// then redraws. Rules only affect windows opened from now on.
+    /// </summary>
+    public void Reconfigure(TilingEngine tiling, WindowRules rules)
+    {
+        _tiling     = tiling;
+        _rules      = rules;
+        _dispatcher = new CommandDispatcher(_state, _api, tiling);
+        Redraw();
     }
 
     private CommandResult Exec(ExecCommand exec)

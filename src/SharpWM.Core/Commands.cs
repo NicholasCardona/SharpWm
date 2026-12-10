@@ -57,5 +57,8 @@ public record ExecCommand(string File, string Arguments) : ICommand;
 /// <summary>Re-applies the layout and re-scans windows.</summary>
 public record RedrawCommand : ICommand;
 
+/// <summary>Reloads config.yaml (keybindings, gaps, window rules, workspaces).</summary>
+public record ReloadConfigCommand : ICommand;
+
 /// <summary>Exits the window manager (restoring all hidden windows).</summary>
 public record ExitCommand : ICommand;
