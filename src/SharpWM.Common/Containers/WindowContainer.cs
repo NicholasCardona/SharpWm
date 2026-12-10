@@ -12,6 +12,12 @@ public sealed class WindowContainer : Container
 
     public Rect LastFloatingBounds { get; set; }
 
+    /// <summary>
+    /// The window covers its monitor's working area. It keeps its slot in the
+    /// layout, so the other windows don't move.
+    /// </summary>
+    public bool IsFullscreen { get; set; }
+
     /// <summary>Whether the window takes part in the tiling layout.</summary>
     public bool IsTiling => !IsFloating && !IsMinimized;
 

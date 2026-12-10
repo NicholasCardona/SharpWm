@@ -43,6 +43,9 @@ public sealed class WindowManager
 
     private nint _lastFocusedHandle;
 
+    // Windows currently laid out as fullscreen (to restore floating ones on exit).
+    private readonly HashSet<WindowContainer> _fullscreen = [];
+
     // Size differences below this (px) are rounding noise, not a user resize.
     private const int MouseResizeThreshold = 4;
 
@@ -163,6 +166,10 @@ public sealed class WindowManager
             ActivateWorkspaceOf(window);
             Redraw();
         }
+        else if (ws is not null && window.IsTiling && ws.Windows.Any(w => w.IsFullscreen && w != window))
+        {
+            Redraw(); // leaves fullscreen
+        }
     }
 
     private void OnMinimize(nint handle, bool minimized)
@@ -171,6 +178,7 @@ public sealed class WindowManager
         if (window is null || window.IsMinimized == minimized) return;
 
         window.IsMinimized = minimized;
+        if (minimized) window.IsFullscreen = false;
         if (!minimized)
             _state.SetFocus(window);
         Redraw();
@@ -297,8 +305,34 @@ public sealed class WindowManager
             foreach (var window in active.Windows)
                 ShowWindow(window);
 
+            // Focusing another tiled window of the workspace leaves fullscreen
+            // (floating ones, e.g. dialogs, stay on top of it).
+            var fullscreen = active.Windows.FirstOrDefault(w => w.IsFullscreen);
+            var focused = _state.FocusedWindow;
+            if (fullscreen is not null && focused is { IsTiling: true } && focused != fullscreen
+                && _state.WorkspaceOf(focused) == active)
+            {
+                fullscreen.IsFullscreen = false;
+                fullscreen = null;
+            }
+
             foreach (var (window, rect) in _tiling.Calculate(active, monitor.WorkingArea))
-                _api.SetBounds(window.Handle, rect);
+                if (window != fullscreen)
+                    _api.SetBounds(window.Handle, rect);
+
+            if (fullscreen is not null)
+            {
+                _api.SetBounds(fullscreen.Handle, monitor.WorkingArea);
+                _fullscreen.Add(fullscreen);
+            }
+        }
+
+        // Floating windows that left fullscreen go back where they were.
+        foreach (var window in _fullscreen.Where(w => !w.IsFullscreen).ToList())
+        {
+            _fullscreen.Remove(window);
+            if (window.IsFloating && !window.LastFloatingBounds.IsEmpty && window.Parent is not null)
+                _api.SetBounds(window.Handle, window.LastFloatingBounds);
         }
 
         SyncFocus();
@@ -423,6 +457,7 @@ public sealed class WindowManager
 
         var ws = _state.WorkspaceOf(window);
         bool wasFocused = _state.FocusedWindow == window;
+        _fullscreen.Remove(window);
         _state.DetachWindow(window);
         _log($"Unmanaged ({reason}): '{window.Title}'");
 

@@ -143,6 +143,8 @@ public static class ConfigLoader
             command: "resize --height -2%"
           - binding: "alt+shift+b"
             command: "balance"
+          - binding: "alt+f"
+            command: "toggle-fullscreen"
           - binding: "alt+shift+space"
             command: "toggle-floating"
           - binding: "alt+shift+r"

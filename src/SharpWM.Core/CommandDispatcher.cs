@@ -28,6 +28,7 @@ public sealed class CommandDispatcher
         SetTilingDirectionCommand    c => HandleSetTilingDirection(c.Direction),
         ToggleTilingDirectionCommand _ => HandleToggleTilingDirection(),
         ToggleFloatingCommand        _ => HandleToggleFloating(),
+        ToggleFullscreenCommand      _ => HandleToggleFullscreen(),
         ResizeCommand                c => HandleResize(c),
         BalanceCommand               _ => HandleBalance(),
         CloseWindowCommand           _ => HandleCloseWindow(),
@@ -248,11 +249,37 @@ public sealed class CommandDispatcher
 
     // ── Floating ─────────────────────────────────────────────────
 
+    private CommandResult HandleToggleFullscreen()
+    {
+        var window = _state.FocusedWindow;
+        if (window is null || window.IsMinimized)
+            return CommandResult.NoOp();
+
+        if (window.IsFullscreen)
+        {
+            window.IsFullscreen = false;
+            return CommandResult.Ok();
+        }
+
+        // One fullscreen window per workspace.
+        if (_state.WorkspaceOf(window) is { } ws)
+            foreach (var other in ws.Windows)
+                other.IsFullscreen = false;
+
+        if (window.IsFloating && _api is not null)
+            window.LastFloatingBounds = _api.GetBounds(window.Handle);
+
+        window.IsFullscreen = true;
+        return CommandResult.Ok();
+    }
+
     private CommandResult HandleToggleFloating()
     {
         var window = _state.FocusedWindow;
         if (window is null)
             return CommandResult.NoOp();
+
+        window.IsFullscreen = false;
 
         window.IsFloating = !window.IsFloating;
 

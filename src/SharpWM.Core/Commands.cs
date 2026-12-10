@@ -42,6 +42,9 @@ public record BalanceCommand : ICommand;
 /// <summary>Toggles floating mode for the focused window.</summary>
 public record ToggleFloatingCommand : ICommand;
 
+/// <summary>Toggles fullscreen (covering the monitor working area) for the focused window.</summary>
+public record ToggleFullscreenCommand : ICommand;
+
 /// <summary>Closes the focused window.</summary>
 public record CloseWindowCommand : ICommand;
 
