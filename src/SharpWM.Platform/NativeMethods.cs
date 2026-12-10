@@ -54,12 +54,33 @@ internal static class NativeMethods
         // MOUSEINPUT is the largest member of the INPUT union, so INPUT has the right size.
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct WNDCLASSEX
+    {
+        public uint cbSize;
+        public uint style;
+        public WndProc lpfnWndProc;
+        public int cbClsExtra;
+        public int cbWndExtra;
+        public nint hInstance;
+        public nint hIcon;
+        public nint hCursor;
+        public nint hbrBackground;
+        public string? lpszMenuName;
+        public string lpszClassName;
+        public nint hIconSm;
+    }
+
     // ── Constants ───────────────────────────────────────────────
 
     public const uint WM_HOTKEY = 0x0312;
     public const uint WM_QUIT   = 0x0012;
     public const uint WM_CLOSE  = 0x0010;
     public const uint WM_USER   = 0x0400;
+    public const uint WM_DISPLAYCHANGE = 0x007E;
+    public const uint WM_SETTINGCHANGE = 0x001A;
+    public const uint WM_TIMER         = 0x0113;
+    public const uint SPI_SETWORKAREA  = 0x002F;
 
     public const int SW_HIDE           = 0;
     public const int SW_SHOWNOACTIVATE = 4;
@@ -113,6 +134,7 @@ internal static class NativeMethods
     public delegate void WinEventProc(nint hWinEventHook, uint eventType, nint hwnd,
         int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
     public delegate bool ConsoleCtrlHandler(uint ctrlType);
+    public delegate nint WndProc(nint hwnd, uint msg, nuint wParam, nint lParam);
 
     // ── user32 ──────────────────────────────────────────────────
 
@@ -216,7 +238,32 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool SetProcessDpiAwarenessContext(nint value);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "RegisterClassExW")]
+    public static extern ushort RegisterClassEx(ref WNDCLASSEX lpwcx);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "UnregisterClassW")]
+    public static extern bool UnregisterClass(string lpClassName, nint hInstance);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateWindowExW")]
+    public static extern nint CreateWindowEx(uint dwExStyle, string lpClassName, string lpWindowName, uint dwStyle,
+        int x, int y, int nWidth, int nHeight, nint hWndParent, nint hMenu, nint hInstance, nint lpParam);
+
+    [DllImport("user32.dll")]
+    public static extern bool DestroyWindow(nint hWnd);
+
+    [DllImport("user32.dll", EntryPoint = "DefWindowProcW")]
+    public static extern nint DefWindowProc(nint hWnd, uint msg, nuint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    public static extern nuint SetTimer(nint hWnd, nuint nIDEvent, uint uElapse, nint lpTimerFunc);
+
+    [DllImport("user32.dll")]
+    public static extern bool KillTimer(nint hWnd, nuint uIDEvent);
+
     // ── kernel32 / dwmapi ───────────────────────────────────────
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetModuleHandleW")]
+    public static extern nint GetModuleHandle(string? lpModuleName);
 
     [DllImport("kernel32.dll")]
     public static extern uint GetCurrentThreadId();

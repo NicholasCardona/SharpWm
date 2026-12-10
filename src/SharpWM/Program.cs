@@ -183,7 +183,12 @@ try
     });
     winEvents.Install();
 
-    // ── 5. Adopt existing windows and run ────────────────────────────────────
+    // ── 5. Display changes (monitor plugged/unplugged, resolution, taskbar) ──
+
+    using var displays = new DisplayChangeListener();
+    displays.DisplayChanged += () => Enqueue(() => wm.UpdateMonitors(MonitorService.EnumerateMonitors()));
+
+    // ── 6. Adopt existing windows and run ────────────────────────────────────
 
     Enqueue(() => wm.ManageExisting(WindowService.EnumerateWindows(), WindowService.GetForeground()));
     Console.WriteLine($"[SharpWM] Managing {state.AllWindows.Count()} windows. Running — Ctrl+C to exit.");

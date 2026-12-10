@@ -18,7 +18,7 @@ public sealed class MonitorContainer : Container
     }
     private Rect _workingArea;
 
-    public bool IsPrimary { get; init; }
+    public bool IsPrimary { get; set; }
 
     public MonitorContainer()
     {
