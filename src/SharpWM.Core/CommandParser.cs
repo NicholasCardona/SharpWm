@@ -20,6 +20,8 @@ public static class CommandParser
             "close"            => new CloseWindowCommand(),
             "tiling-direction" => ParseTilingDirection(parts),
             "toggle-floating"  => new ToggleFloatingCommand(),
+            "resize"           => ParseResize(parts),
+            "balance"          => new BalanceCommand(),
             "redraw"           => new RedrawCommand(),
             "exit"             => new ExitCommand(),
             _ => throw new ArgumentException($"Unknown command: '{parts[0]}'")
@@ -63,6 +65,27 @@ public static class CommandParser
             "vertical"   => new SetTilingDirectionCommand(Direction.Vertical),
             _ => throw new ArgumentException($"Invalid tiling direction: '{value}'")
         };
+    }
+
+    private static ICommand ParseResize(string[] parts)
+    {
+        // resize --width +5%   |   resize --height -40px
+        var (flag, value) = GetFlagValue(parts);
+        var axis = flag switch
+        {
+            "--width"  => Direction.Horizontal,
+            "--height" => Direction.Vertical,
+            _ => throw new ArgumentException($"Invalid flag for resize: '{flag}' (expected --width or --height)")
+        };
+
+        var v = value.Trim().ToLowerInvariant();
+        bool pixels = v.EndsWith("px");
+        var number = pixels ? v[..^2] : v.TrimEnd('%');
+        if (!double.TryParse(number, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var amount) || amount == 0)
+            throw new ArgumentException($"Invalid resize amount: '{value}' (e.g. +5%, -10%, +50px)");
+
+        return new ResizeCommand(axis, amount, pixels);
     }
 
     private static (string Flag, string Value) GetFlagValue(string[] parts)

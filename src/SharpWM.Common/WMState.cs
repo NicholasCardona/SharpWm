@@ -117,5 +117,7 @@ public sealed class WmState
         parentB.Children[posB] = a;
         b.Parent = parentA;
         a.Parent = parentB;
+        // Sizes belong to the slots, not to the windows.
+        (a.Weight, b.Weight) = (b.Weight, a.Weight);
     }
 }

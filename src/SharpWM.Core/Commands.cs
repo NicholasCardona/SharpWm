@@ -23,6 +23,16 @@ public record SetTilingDirectionCommand(Direction Direction) : ICommand;
 /// <summary>Toggles the tiling direction of the focused window's container.</summary>
 public record ToggleTilingDirectionCommand : ICommand;
 
+/// <summary>
+/// Grows / shrinks the focused tiled window along an axis
+/// (Horizontal = width, Vertical = height). Amount is a percentage of the
+/// monitor working area, or pixels when <see cref="Pixels"/> is true.
+/// </summary>
+public record ResizeCommand(Direction Axis, double Amount, bool Pixels = false) : ICommand;
+
+/// <summary>Resets all sizes in the focused window's workspace to equal shares.</summary>
+public record BalanceCommand : ICommand;
+
 /// <summary>Toggles floating mode for the focused window.</summary>
 public record ToggleFloatingCommand : ICommand;
 

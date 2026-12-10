@@ -26,36 +26,54 @@ public sealed class TilingEngine
         Rect area)
     {
         var result = new List<(WindowContainer, Rect)>();
-
-        var available = new Rect(
-            area.X + _outerGap,
-            area.Y + _outerGap,
-            Math.Max(1, area.Width  - _outerGap * 2),
-            Math.Max(1, area.Height - _outerGap * 2));
-
-        Layout(workspace, workspace.TilingDirection, available, result);
+        Layout(workspace, workspace.TilingDirection, Inner(area), result, null);
         return result.AsReadOnly();
     }
 
-    private void Layout(Container node, Direction direction, Rect area, List<(WindowContainer, Rect)> result)
+    /// <summary>
+    /// Rect of every tiled container of the workspace (the workspace itself,
+    /// split containers and windows).
+    /// </summary>
+    public IReadOnlyDictionary<Container, Rect> CalculateContainers(WorkspaceContainer workspace, Rect area)
     {
-        var children = node.Children.Where(HasTilingContent).ToList();
+        var rects = new Dictionary<Container, Rect>();
+        var inner = Inner(area);
+        rects[workspace] = inner;
+        Layout(workspace, workspace.TilingDirection, inner, [], rects);
+        return rects;
+    }
+
+    private Rect Inner(Rect area) => new(
+        area.X + _outerGap,
+        area.Y + _outerGap,
+        Math.Max(1, area.Width  - _outerGap * 2),
+        Math.Max(1, area.Height - _outerGap * 2));
+
+    private void Layout(Container node, Direction direction, Rect area,
+        List<(WindowContainer, Rect)> result, Dictionary<Container, Rect>? containers)
+    {
+        var children = TilingChildren(node);
         if (children.Count == 0) return;
 
-        var rects = Split(area, children.Count, direction);
+        var rects = Split(area, children.Select(c => c.Weight).ToList(), direction);
         for (int i = 0; i < children.Count; i++)
         {
+            if (containers is not null) containers[children[i]] = rects[i];
             switch (children[i])
             {
                 case WindowContainer w:
                     result.Add((w, rects[i]));
                     break;
                 case SplitContainer s:
-                    Layout(s, s.Direction, rects[i], result);
+                    Layout(s, s.Direction, rects[i], result, containers);
                     break;
             }
         }
     }
+
+    /// <summary>Children of <paramref name="node"/> that take part in the layout.</summary>
+    public static List<Container> TilingChildren(Container node) =>
+        node.Children.Where(HasTilingContent).ToList();
 
     private static bool HasTilingContent(Container c) => c switch
     {
@@ -64,37 +82,38 @@ public sealed class TilingEngine
         _ => false
     };
 
-    /// <summary>Splits the area in N equal slots separated by the inner gap.</summary>
-    private List<Rect> Split(Rect area, int count, Direction direction)
+    /// <summary>
+    /// Splits the area in slots proportional to <paramref name="weights"/>,
+    /// separated by the inner gap.
+    /// </summary>
+    private List<Rect> Split(Rect area, List<double> weights, Direction direction)
     {
+        int count = weights.Count;
         if (count == 1)
             return [area];
 
         var result = new List<Rect>(count);
         int totalGap = _innerGap * (count - 1);
+        bool horizontal = direction == Direction.Horizontal;
+        int usable = Math.Max(count, (horizontal ? area.Width : area.Height) - totalGap);
 
-        if (direction == Direction.Horizontal)
+        double total = weights.Sum(w => Math.Max(w, 0.0001));
+        double acc = 0;
+        int pos = horizontal ? area.X : area.Y;
+        int prevEdge = 0;
+
+        for (int i = 0; i < count; i++)
         {
-            int usable = Math.Max(count, area.Width - totalGap);
-            int x = area.X;
-            for (int i = 0; i < count; i++)
-            {
-                // Distribute the remainder so that the last slot ends exactly at the area edge.
-                int w = usable * (i + 1) / count - usable * i / count;
-                result.Add(new Rect(x, area.Y, w, area.Height));
-                x += w + _innerGap;
-            }
-        }
-        else
-        {
-            int usable = Math.Max(count, area.Height - totalGap);
-            int y = area.Y;
-            for (int i = 0; i < count; i++)
-            {
-                int h = usable * (i + 1) / count - usable * i / count;
-                result.Add(new Rect(area.X, y, area.Width, h));
-                y += h + _innerGap;
-            }
+            acc += Math.Max(weights[i], 0.0001);
+            // Round cumulative edges so the last slot ends exactly at the area edge.
+            int edge = i == count - 1 ? usable : (int)Math.Round(usable * acc / total);
+            int size = Math.Max(1, edge - prevEdge);
+            prevEdge = edge;
+
+            result.Add(horizontal
+                ? new Rect(pos, area.Y, size, area.Height)
+                : new Rect(area.X, pos, area.Width, size));
+            pos += size + _innerGap;
         }
 
         return result;

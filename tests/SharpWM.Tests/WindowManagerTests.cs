@@ -174,7 +174,8 @@ public class WindowManagerTests
         api.AddWindow(1); api.AddWindow(2);
         wm.ManageExisting([1, 2], 1);
 
-        api.Bounds[1] = new Rect(10, 10, 300, 300);
+        // Moved (same size) but not dropped onto another window.
+        api.Bounds[1] = new Rect(30, 40, 960, 1040);
         wm.HandleEvent(WindowEventKind.MoveSizeEnd, 1);
 
         Assert.Equal(new Rect(0, 0, 960, 1040), api.Bounds[1]);

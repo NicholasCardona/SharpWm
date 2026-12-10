@@ -43,6 +43,9 @@ public sealed class WindowManager
 
     private nint _lastFocusedHandle;
 
+    // Size differences below this (px) are rounding noise, not a user resize.
+    private const int MouseResizeThreshold = 4;
+
     public WmState State => _state;
 
     /// <summary>Raised when the "exit" command is executed.</summary>
@@ -181,17 +184,32 @@ public sealed class WindowManager
             return;
         }
 
-        // A tiled window was dragged: if it was dropped on another tiled window
-        // of the same workspace, swap them. Then snap everything back in place.
+        // A tiled window was dragged or resized with the mouse:
+        // - dropped on another tiled window of the same workspace → swap them;
+        // - resized by its borders → turn the size change into new weights.
+        // Then snap everything back into the layout.
         var ws = _state.WorkspaceOf(window);
         if (ws?.Parent is MonitorContainer monitor)
         {
             var bounds = _api.GetBounds(handle);
+            var layout = _tiling.Calculate(ws, monitor.WorkingArea);
             int cx = bounds.X + bounds.Width / 2, cy = bounds.Y + bounds.Height / 2;
-            var drop = _tiling.Calculate(ws, monitor.WorkingArea)
-                .FirstOrDefault(l => l.Window != window && l.Rect.Contains(cx, cy));
+            var drop = layout.FirstOrDefault(l => l.Window != window && l.Rect.Contains(cx, cy));
+            var self = layout.FirstOrDefault(l => l.Window == window);
+
             if (drop.Window is not null)
+            {
                 WmState.SwapWindows(window, drop.Window);
+            }
+            else if (self.Window is not null)
+            {
+                int dw = bounds.Width - self.Rect.Width;
+                int dh = bounds.Height - self.Rect.Height;
+                if (Math.Abs(dw) > MouseResizeThreshold)
+                    LayoutResizer.ResizeByPixels(_tiling, window, Direction.Horizontal, dw);
+                if (Math.Abs(dh) > MouseResizeThreshold)
+                    LayoutResizer.ResizeByPixels(_tiling, window, Direction.Vertical, dh);
+            }
         }
 
         Redraw();
