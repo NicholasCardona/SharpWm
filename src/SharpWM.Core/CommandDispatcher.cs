@@ -33,16 +33,54 @@ public sealed class CommandDispatcher
         CloseWindowCommand           _ => HandleCloseWindow(),
         FocusCommand                 c => HandleFocus(c),
         MoveWindowCommand            c => HandleMoveWindow(c),
+        MoveWorkspaceCommand         c => HandleMoveWorkspace(c),
         _ => CommandResult.Fail($"Unhandled command: {command.GetType().Name}")
     };
 
     // ── Focus workspace ─────────────────────────────────────────
 
+    /// <summary>
+    /// Resolves a workspace name, including the special names
+    /// <c>next</c>, <c>prev</c> and <c>recent</c> (a workspace actually named
+    /// like that takes precedence).
+    /// </summary>
+    private WorkspaceContainer? ResolveWorkspace(string name)
+    {
+        var byName = _state.GetWorkspace(name);
+        if (byName is not null) return byName;
+
+        var current = _state.FocusedWorkspace;
+        switch (name.ToLowerInvariant())
+        {
+            case "recent":
+                return _state.RecentWorkspace;
+            case "next":
+            case "prev":
+            case "previous":
+                var all = _state.OrderedWorkspaces;
+                if (all.Count == 0) return null;
+                int idx = current is null ? -1 : IndexOf(all, current);
+                int step = name.Equals("next", StringComparison.OrdinalIgnoreCase) ? 1 : -1;
+                return all[((idx + step) % all.Count + all.Count) % all.Count];
+            default:
+                return null;
+        }
+    }
+
+    private static int IndexOf(IReadOnlyList<WorkspaceContainer> list, WorkspaceContainer ws)
+    {
+        for (int i = 0; i < list.Count; i++)
+            if (list[i] == ws) return i;
+        return -1;
+    }
+
     private CommandResult HandleFocusWorkspace(FocusWorkspaceCommand cmd)
     {
-        var target = _state.GetWorkspace(cmd.WorkspaceName);
+        var target = ResolveWorkspace(cmd.WorkspaceName);
         if (target is null)
-            return CommandResult.Fail($"Workspace '{cmd.WorkspaceName}' not found");
+            return cmd.WorkspaceName.Equals("recent", StringComparison.OrdinalIgnoreCase)
+                ? CommandResult.NoOp()
+                : CommandResult.Fail($"Workspace '{cmd.WorkspaceName}' not found");
 
         var monitor = target.Parent as MonitorContainer;
         if (monitor is null)
@@ -54,8 +92,7 @@ public sealed class CommandDispatcher
 
     private void ActivateWorkspace(MonitorContainer monitor, WorkspaceContainer target)
     {
-        foreach (var ws in monitor.Workspaces)
-            ws.IsActive = ws == target;
+        _state.ActivateWorkspace(target);
 
         var toFocus = target.LastFocused is { } last && _state.WorkspaceOf(last) == target
             ? last
@@ -72,9 +109,11 @@ public sealed class CommandDispatcher
         if (_state.FocusedWindow is null)
             return CommandResult.NoOp();
 
-        var target = _state.GetWorkspace(cmd.WorkspaceName);
+        var target = ResolveWorkspace(cmd.WorkspaceName);
         if (target is null)
-            return CommandResult.Fail($"Workspace '{cmd.WorkspaceName}' not found");
+            return cmd.WorkspaceName.Equals("recent", StringComparison.OrdinalIgnoreCase)
+                ? CommandResult.NoOp()
+                : CommandResult.Fail($"Workspace '{cmd.WorkspaceName}' not found");
 
         var window = _state.FocusedWindow;
         var source = _state.WorkspaceOf(window);
@@ -99,6 +138,37 @@ public sealed class CommandDispatcher
                 _state.SetFocusedMonitor(m);
         }
 
+        return CommandResult.Ok();
+    }
+
+    // ── Move workspace to monitor ────────────────────────────────
+
+    private CommandResult HandleMoveWorkspace(MoveWorkspaceCommand cmd)
+    {
+        var source = _state.FocusedMonitor;
+        var ws = source?.ActiveWorkspace;
+        if (source is null || ws is null)
+            return CommandResult.NoOp();
+
+        var target = FindMonitor(source, cmd.Direction);
+        if (target is null)
+            return CommandResult.NoOp();
+
+        if (source.Workspaces.Count() < 2)
+            return CommandResult.Fail($"Workspace '{ws.Name}' is the only one on its monitor");
+
+        // The source monitor shows its most recent other workspace (or the first one).
+        var replacement = _state.RecentWorkspace is { } recent && recent != ws && recent.Parent == source
+            ? recent
+            : source.Workspaces.OrderBy(w => w.Order).First(w => w != ws);
+
+        source.RemoveChild(ws);
+        target.AddChild(ws);
+        _state.ActivateWorkspace(replacement);
+        _state.ActivateWorkspace(ws);
+
+        _state.SetFocus(_state.FocusedWindow is { } f && _state.WorkspaceOf(f) == ws ? f : ws.LastFocused);
+        _state.SetFocusedMonitor(target);
         return CommandResult.Ok();
     }
 

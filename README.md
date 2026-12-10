@@ -29,9 +29,10 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 
 | Command | Description |
 |---|---|
-| `focus --workspace <name>` | Switch to a workspace |
+| `focus --workspace <name\|next\|prev\|recent>` | Switch to a workspace (`recent` = back and forth) |
 | `focus --direction left\|right\|up\|down` | Focus the nearest window in that direction (crosses monitors) |
-| `move --workspace <name>` | Send the focused window to a workspace |
+| `move --workspace <name\|next\|prev\|recent>` | Send the focused window to a workspace |
+| `move-workspace --direction left\|right\|up\|down` | Move the focused workspace to the adjacent monitor |
 | `move --direction left\|right\|up\|down` | Swap the focused window with its neighbour (or move it to the next monitor) |
 | `tiling-direction toggle\|horizontal\|vertical` | Change where the next window opens relative to the focused one |
 | `resize --width\|--height <±N%\|±Npx>` | Grow / shrink the focused tiled window (% of the monitor) |
@@ -47,6 +48,8 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 |---|---|
 | `Alt+1..5` | Focus workspace |
 | `Alt+Shift+1..5` | Move window to workspace |
+| `Alt+N` / `Alt+Shift+N` / `Alt+Backspace` | Next / previous / recent workspace |
+| `Alt+Ctrl+Shift+H/L` | Move workspace to left / right monitor |
 | `Alt+H/J/K/L` | Focus left / down / up / right |
 | `Alt+Shift+H/J/K/L` | Move window left / down / up / right |
 | `Alt+V` | Toggle tiling direction |
@@ -57,6 +60,19 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `Alt+Shift+Q` | Close window |
 | `Alt+Shift+R` | Redraw |
 | `Alt+Shift+E` | Exit |
+
+### Workspaces
+
+```yaml
+workspaces:
+  - name: "1"
+    display_name: "Web"     # shown in the log
+  - name: "2"
+    bind_to_monitor: 2      # 1-based, monitors counted left to right
+```
+
+Workspaces without `bind_to_monitor` are spread so every monitor gets one; the rest
+go to the primary monitor.
 
 ### Window rules
 

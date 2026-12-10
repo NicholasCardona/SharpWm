@@ -8,8 +8,14 @@ public record FocusCommand(MoveDirection Direction) : ICommand;
 /// <summary>Moves the focused window in the specified direction (swap with neighbour).</summary>
 public record MoveWindowCommand(MoveDirection Direction) : ICommand;
 
-/// <summary>Activate workspace with the specified name.</summary>
+/// <summary>
+/// Activate workspace with the specified name, or one of the special names
+/// "next", "prev", "recent".
+/// </summary>
 public record FocusWorkspaceCommand(string WorkspaceName) : ICommand;
+
+/// <summary>Moves the focused workspace (with its windows) to the adjacent monitor.</summary>
+public record MoveWorkspaceCommand(MoveDirection Direction) : ICommand;
 
 /// <summary>Moves the focused window to another workspace.</summary>
 public record MoveToWorkspaceCommand(string WorkspaceName) : ICommand;

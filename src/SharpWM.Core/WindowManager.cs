@@ -81,7 +81,7 @@ public sealed class WindowManager
             if (ws is null) continue;
 
             ws.AddChild(window);
-            _log($"Managed: '{window.Title}' [{window.ProcessName}] → workspace {ws.Name}{(window.IsFloating ? " (floating)" : "")}");
+            _log($"Managed: '{window.Title}' [{window.ProcessName}] → workspace {ws.Label}{(window.IsFloating ? " (floating)" : "")}");
         }
 
         var fg = _state.FindWindow(foreground) is { } f && _state.WorkspaceOf(f) is { IsActive: true }
@@ -244,9 +244,14 @@ public sealed class WindowManager
                 return CommandResult.Ok();
         }
 
+        var before = _state.FocusedWorkspace;
         var result = _dispatcher.Dispatch(command);
         if (result.Success)
+        {
             Redraw();
+            if (_state.FocusedWorkspace is { } after && after != before)
+                _log($"Workspace {after.Label}");
+        }
         return result;
     }
 
@@ -343,7 +348,7 @@ public sealed class WindowManager
             _lastFocusedHandle = 0; // the OS focused the new window: take focus back
         }
 
-        _log($"Managed: '{window.Title}' [{window.ProcessName}] → workspace {ws.Name}{(window.IsFloating ? " (floating)" : "")}");
+        _log($"Managed: '{window.Title}' [{window.ProcessName}] → workspace {ws.Label}{(window.IsFloating ? " (floating)" : "")}");
         Redraw();
         return window;
     }
@@ -413,9 +418,8 @@ public sealed class WindowManager
     private void ActivateWorkspaceOf(WindowContainer window)
     {
         var ws = _state.WorkspaceOf(window);
-        if (ws?.Parent is not MonitorContainer monitor) return;
-        foreach (var w in monitor.Workspaces)
-            w.IsActive = w == ws;
+        if (ws is null) return;
+        _state.ActivateWorkspace(ws);
         _state.SetFocus(window);
     }
 

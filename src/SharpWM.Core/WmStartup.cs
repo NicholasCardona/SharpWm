@@ -5,7 +5,8 @@ namespace SharpWM.Core;
 
 /// <summary>
 /// Initializes WmState from the config: adds the monitors and distributes the
-/// workspaces (one active workspace per monitor, the rest on the primary one).
+/// workspaces: bound workspaces go to their monitor, every monitor gets at least
+/// one, the rest go to the primary monitor. The first workspace of each monitor is active.
 /// </summary>
 public static class WmStartup
 {
@@ -15,38 +16,57 @@ public static class WmStartup
         if (monitorList.Count == 0)
             throw new InvalidOperationException("No monitor detected.");
 
-        var names = (config.Workspaces.Count > 0 ? config.Workspaces : DefaultWorkspaces())
-            .Select(w => w.Name)
-            .Where(n => !string.IsNullOrWhiteSpace(n))
-            .Distinct()
+        var configs = (config.Workspaces.Count > 0 ? config.Workspaces : DefaultWorkspaces())
+            .Where(w => !string.IsNullOrWhiteSpace(w.Name))
+            .DistinctBy(w => w.Name)
             .ToList();
 
-        // Primary monitor first, then left→right / top→bottom.
-        var ordered = monitorList
-            .OrderByDescending(m => m.IsPrimary)
-            .ThenBy(m => m.Bounds.X)
-            .ThenBy(m => m.Bounds.Y)
-            .ToList();
+        // bind_to_monitor counts monitors left→right, then top→bottom.
+        var spatial = monitorList.OrderBy(m => m.Bounds.X).ThenBy(m => m.Bounds.Y).ToList();
+        // Automatic placement: primary monitor first.
+        var ordered = spatial.OrderByDescending(m => m.IsPrimary).ToList();
 
         foreach (var monitor in monitorList)
             state.AddMonitor(monitor);
 
-        // Every monitor needs at least one workspace.
-        int extra = 1;
-        while (names.Count < ordered.Count)
+        var placement = new List<(WorkspaceConfig Config, MonitorContainer? Monitor)>();
+        foreach (var cfg in configs)
         {
-            var name = (names.Count + extra).ToString();
-            if (!names.Contains(name)) names.Add(name);
-            extra++;
+            var bound = cfg.BindToMonitor is int idx && idx >= 1 && idx <= spatial.Count
+                ? spatial[idx - 1]
+                : null;
+            placement.Add((cfg, bound));
         }
 
-        for (int i = 0; i < names.Count; i++)
+        // Every monitor without a bound workspace takes the next unbound one.
+        foreach (var monitor in ordered)
         {
-            var monitor = i < ordered.Count ? ordered[i] : ordered[0];
-            monitor.AddChild(new WorkspaceContainer
+            if (placement.Any(p => p.Monitor == monitor)) continue;
+            int free = placement.FindIndex(p => p.Monitor is null);
+            if (free >= 0)
             {
-                Name     = names[i],
-                IsActive = i < ordered.Count,
+                placement[free] = (placement[free].Config, monitor);
+            }
+            else
+            {
+                // More monitors than workspaces: create one.
+                int n = placement.Count + 1;
+                while (placement.Any(p => p.Config.Name == n.ToString())) n++;
+                placement.Add((new WorkspaceConfig { Name = n.ToString() }, monitor));
+            }
+        }
+
+        // The remaining unbound workspaces go to the primary monitor.
+        for (int i = 0; i < placement.Count; i++)
+        {
+            var (cfg, monitor) = placement[i];
+            var target = monitor ?? ordered[0];
+            target.AddChild(new WorkspaceContainer
+            {
+                Name        = cfg.Name,
+                DisplayName = cfg.DisplayName,
+                Order       = i,
+                IsActive    = !target.Workspaces.Any(),
             });
         }
 

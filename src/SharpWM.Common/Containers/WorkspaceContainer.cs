@@ -3,6 +3,14 @@ namespace SharpWM.Common;
 public sealed class WorkspaceContainer : Container
 {
     public string Name { get; init; } = string.Empty;
+
+    /// <summary>Optional label shown instead of <see cref="Name"/>.</summary>
+    public string? DisplayName { get; init; }
+
+    /// <summary>Position in the configuration (used by next / prev).</summary>
+    public int Order { get; init; }
+
+    public string Label => string.IsNullOrWhiteSpace(DisplayName) ? Name : $"{Name} ({DisplayName})";
     public bool IsActive { get; set; }
     public Direction TilingDirection { get; set; } = Direction.Horizontal;
 

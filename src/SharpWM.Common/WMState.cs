@@ -41,6 +41,32 @@ public sealed class WmState
         if (monitor is not null) _lastFocusedMonitor = monitor;
     }
 
+    /// <summary>Workspace that was focused before the current one (for "recent").</summary>
+    public WorkspaceContainer? RecentWorkspace { get; private set; }
+
+    /// <summary>Active workspace of the focused monitor.</summary>
+    public WorkspaceContainer? FocusedWorkspace => FocusedMonitor?.ActiveWorkspace;
+
+    /// <summary>All workspaces in configuration order.</summary>
+    public IReadOnlyList<WorkspaceContainer> OrderedWorkspaces =>
+        AllWorkspaces.OrderBy(w => w.Order).ToList();
+
+    /// <summary>
+    /// Makes <paramref name="workspace"/> the visible workspace of its monitor and
+    /// remembers the previously focused workspace. Does not change the focused window.
+    /// </summary>
+    public void ActivateWorkspace(WorkspaceContainer workspace)
+    {
+        if (workspace.Parent is not MonitorContainer monitor) return;
+
+        var previous = FocusedWorkspace;
+        if (previous is not null && previous != workspace)
+            RecentWorkspace = previous;
+
+        foreach (var ws in monitor.Workspaces)
+            ws.IsActive = ws == workspace;
+    }
+
     /// <summary>Marks a monitor as focused (e.g. after switching to an empty workspace).</summary>
     public void SetFocusedMonitor(MonitorContainer monitor) => _lastFocusedMonitor = monitor;
 
