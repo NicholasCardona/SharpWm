@@ -16,7 +16,7 @@ A tiling window manager for Windows, written in C#. Inspired by [GlazeWM](https:
 - Workspaces (windows of inactive workspaces are hidden and restored on switch)
 - Multi-monitor: one active workspace per monitor, focus/move across monitors
 - Floating windows (dialogs and fixed-size windows float automatically)
-- Drag a tiled window onto another one to swap them
+- Drag a tiled window onto another one to swap them; resize it with the mouse to change the split ratio
 - Per-monitor DPI aware, respects the taskbar (monitor working area)
 - All hidden windows are restored when SharpWM exits (Ctrl+C, console closed, `exit` command)
 
@@ -34,6 +34,8 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `move --workspace <name>` | Send the focused window to a workspace |
 | `move --direction left\|right\|up\|down` | Swap the focused window with its neighbour (or move it to the next monitor) |
 | `tiling-direction toggle\|horizontal\|vertical` | Change where the next window opens relative to the focused one |
+| `resize --width\|--height <±N%\|±Npx>` | Grow / shrink the focused tiled window (% of the monitor) |
+| `balance` | Reset all sizes in the workspace to equal shares |
 | `toggle-floating` | Float / tile the focused window |
 | `close` | Close the focused window |
 | `redraw` | Re-apply the layout |
@@ -48,6 +50,9 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `Alt+H/J/K/L` | Focus left / down / up / right |
 | `Alt+Shift+H/J/K/L` | Move window left / down / up / right |
 | `Alt+V` | Toggle tiling direction |
+| `Alt+U` / `Alt+P` | Shrink / grow width |
+| `Alt+I` / `Alt+O` | Shrink / grow height |
+| `Alt+Shift+B` | Balance sizes |
 | `Alt+Shift+Space` | Toggle floating |
 | `Alt+Shift+Q` | Close window |
 | `Alt+Shift+R` | Redraw |

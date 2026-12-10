@@ -28,6 +28,8 @@ public sealed class CommandDispatcher
         SetTilingDirectionCommand    c => HandleSetTilingDirection(c.Direction),
         ToggleTilingDirectionCommand _ => HandleToggleTilingDirection(),
         ToggleFloatingCommand        _ => HandleToggleFloating(),
+        ResizeCommand                c => HandleResize(c),
+        BalanceCommand               _ => HandleBalance(),
         CloseWindowCommand           _ => HandleCloseWindow(),
         FocusCommand                 c => HandleFocus(c),
         MoveWindowCommand            c => HandleMoveWindow(c),
@@ -146,6 +148,32 @@ public sealed class CommandDispatcher
     {
         if (c is WorkspaceContainer ws) ws.TilingDirection = direction;
         else if (c is SplitContainer s) s.Direction = direction;
+    }
+
+    // ── Resize ───────────────────────────────────────────────────
+
+    private CommandResult HandleResize(ResizeCommand cmd)
+    {
+        var window = _state.FocusedWindow;
+        if (window is null || !window.IsTiling)
+            return CommandResult.NoOp();
+
+        if (cmd.Pixels)
+            LayoutResizer.ResizeByPixels(_tiling, window, cmd.Axis, (int)Math.Round(cmd.Amount));
+        else
+            LayoutResizer.ResizeByPercent(_tiling, window, cmd.Axis, cmd.Amount);
+        return CommandResult.Ok();
+    }
+
+    private CommandResult HandleBalance()
+    {
+        var ws = _state.FocusedWindow is { } w ? _state.WorkspaceOf(w) : _state.FocusedMonitor?.ActiveWorkspace;
+        if (ws is null)
+            return CommandResult.NoOp();
+
+        foreach (var c in ws.Descendants())
+            c.Weight = 1.0;
+        return CommandResult.Ok();
     }
 
     // ── Floating ─────────────────────────────────────────────────

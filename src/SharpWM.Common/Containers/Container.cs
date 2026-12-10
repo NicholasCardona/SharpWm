@@ -16,9 +16,16 @@ public abstract class Container
     public Container? Parent { get; set; }
     public List<Container> Children { get; set; } = [];
 
+    /// <summary>
+    /// Relative size of this container among its siblings along the parent's
+    /// tiling direction (siblings with weight 2 and 1 get 2/3 and 1/3 of the space).
+    /// </summary>
+    public double Weight { get; set; } = 1.0;
+
     public void AddChild(Container child)
     {
         child.Parent?.RemoveChild(child);
+        child.Weight = AverageWeight();
         child.Parent = this;
         Children.Add(child);
     }
@@ -26,9 +33,13 @@ public abstract class Container
     public void InsertChild(int index, Container child)
     {
         child.Parent?.RemoveChild(child);
+        child.Weight = AverageWeight();
         child.Parent = this;
         Children.Insert(Math.Clamp(index, 0, Children.Count), child);
     }
+
+    // A new child gets an "average" share, so it doesn't squash or dominate resized siblings.
+    private double AverageWeight() => Children.Count > 0 ? Children.Average(c => c.Weight) : 1.0;
 
     public bool RemoveChild(Container child)
     {
@@ -44,6 +55,7 @@ public abstract class Container
         if (idx < 0) throw new InvalidOperationException("Container is not a child of this node.");
         newChild.Parent?.RemoveChild(newChild);
         idx = Children.IndexOf(oldChild);
+        newChild.Weight = oldChild.Weight; // takes over the old child's slot size
         Children[idx] = newChild;
         newChild.Parent = this;
         oldChild.Parent = null;
