@@ -12,9 +12,9 @@ Thanks for your interest in SharpWM!
 ## Workflow
 
 - Open an issue before starting work on a significant change
-- Create a branch from `main` (e.g. `feature/workspace-switching`)
+- Create a branch from `master` (e.g. `feature/workspace-switching`)
 - Write or update tests for any logic you add or change
-- Submit a pull request against `main`
+- Submit a pull request against `master`
 
 ## Code style
 
