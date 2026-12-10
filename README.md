@@ -18,6 +18,7 @@ A tiling window manager for Windows, written in C#. Inspired by [GlazeWM](https:
 - Floating windows (dialogs and fixed-size windows float automatically)
 - Drag a tiled window onto another one to swap them; resize it with the mouse to change the split ratio
 - Per-monitor DPI aware, respects the taskbar (monitor working area)
+- Monitors can be plugged / unplugged at runtime; resolution and taskbar changes re-tile automatically
 - All hidden windows are restored when SharpWM exits (Ctrl+C, console closed, `exit` command)
 
 ## Usage

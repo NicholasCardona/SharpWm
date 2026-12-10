@@ -12,7 +12,7 @@ public sealed class WmState
     /// <summary>Monitor that receives new windows / workspace commands when nothing is focused.</summary>
     public MonitorContainer? FocusedMonitor =>
         (FocusedWindow is not null ? MonitorOf(FocusedWindow) : null)
-        ?? _lastFocusedMonitor
+        ?? (_lastFocusedMonitor?.Parent is not null ? _lastFocusedMonitor : null)
         ?? Root.Monitors.FirstOrDefault(m => m.IsPrimary)
         ?? Root.Monitors.FirstOrDefault();
 

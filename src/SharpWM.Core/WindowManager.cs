@@ -288,6 +288,23 @@ public sealed class WindowManager
         Redraw();
     }
 
+    /// <summary>
+    /// Called when the display configuration changed: reconciles the monitors
+    /// with <paramref name="detected"/> and re-applies the layout.
+    /// </summary>
+    public void UpdateMonitors(IReadOnlyList<MonitorContainer> detected)
+    {
+        var result = MonitorSync.Apply(_state, detected);
+        if (!result.HasChanges) return;
+
+        foreach (var name in result.Added)   _log($"Monitor connected: {name}");
+        foreach (var name in result.Removed) _log($"Monitor disconnected: {name} (its workspaces moved to the primary monitor)");
+        foreach (var name in result.Updated) _log($"Monitor changed: {name}");
+
+        _lastFocusedHandle = 0; // windows moved around: re-assert focus
+        Redraw();
+    }
+
     private CommandResult Exec(ExecCommand exec)
     {
         if (_launcher is null)
