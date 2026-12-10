@@ -106,29 +106,61 @@ try
     keyboard.OnError += msg => Console.Error.WriteLine($"[SharpWM] {msg}");
     loop.HotKey += id => Enqueue(() => keyboard.HandleHotKey(id));
 
-    int registered = 0;
-    foreach (var kb in config.Keybindings)
+    void RegisterKeybindings(WmConfig cfg)
     {
+        int registered = 0;
+        foreach (var kb in cfg.Keybindings)
+        {
+            try
+            {
+                CommandParser.Parse(kb.Command); // validate early
+                var (modifiers, vk) = KeybindingParser.Parse(kb.Binding);
+                var commandText = kb.Command;
+
+                if (keyboard.Register(modifiers, vk, () =>
+                    {
+                        var result = wm.ExecuteCommand(commandText);
+                        if (!result.Success)
+                            Console.Error.WriteLine($"[SharpWM] '{commandText}' failed: {result.Error}");
+                    }, kb.Binding))
+                    registered++;
+            }
+            catch (Exception ex) when (ex is ConfigException or ArgumentException)
+            {
+                Console.Error.WriteLine($"[SharpWM] Keybinding ignored '{kb.Binding}' → '{kb.Command}': {ex.Message}");
+            }
+        }
+        Console.WriteLine($"[SharpWM] {registered}/{cfg.Keybindings.Count} keybindings registered.");
+    }
+
+    RegisterKeybindings(config);
+
+    // reload-config: everything is validated before anything is changed, so a
+    // broken file leaves the running configuration untouched.
+    wm.ReloadConfig = () =>
+    {
+        WmConfig newConfig;
+        WindowRules newRules;
         try
         {
-            CommandParser.Parse(kb.Command); // validate early
-            var (modifiers, vk) = KeybindingParser.Parse(kb.Binding);
-            var commandText = kb.Command;
-
-            if (keyboard.Register(modifiers, vk, () =>
-                {
-                    var result = wm.ExecuteCommand(commandText);
-                    if (!result.Success)
-                        Console.Error.WriteLine($"[SharpWM] '{commandText}' failed: {result.Error}");
-                }, kb.Binding))
-                registered++;
+            newConfig = ConfigLoader.Load(ConfigLoader.DefaultPath);
+            newRules = WindowRules.From(newConfig.WindowRules);
         }
-        catch (Exception ex) when (ex is ConfigException or ArgumentException)
+        catch (ConfigException ex)
         {
-            Console.Error.WriteLine($"[SharpWM] Keybinding ignored '{kb.Binding}' → '{kb.Command}': {ex.Message}");
+            return CommandResult.Fail($"Config not reloaded: {ex.Message}");
         }
-    }
-    Console.WriteLine($"[SharpWM] {registered}/{config.Keybindings.Count} keybindings registered.");
+
+        keyboard.UnregisterAll();
+        RegisterKeybindings(newConfig);
+
+        foreach (var name in WmStartup.SyncWorkspaces(state, newConfig))
+            Console.WriteLine($"[SharpWM] Workspace '{name}' is no longer configured but kept (visible or not empty).");
+
+        wm.Reconfigure(new TilingEngine(newConfig.Gaps.Inner, newConfig.Gaps.Outer), newRules);
+        Console.WriteLine($"[SharpWM] Configuration reloaded ({newRules.Count} window rules).");
+        return CommandResult.Ok();
+    };
 
     // ── 4. Window events ─────────────────────────────────────────────────────
 

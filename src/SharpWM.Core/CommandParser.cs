@@ -29,6 +29,7 @@ public static class CommandParser
             "resize"           => ParseResize(parts),
             "balance"          => new BalanceCommand(),
             "redraw"           => new RedrawCommand(),
+            "reload-config"    => new ReloadConfigCommand(),
             "exit"             => new ExitCommand(),
             _ => throw new ArgumentException($"Unknown command: '{parts[0]}'")
         };

@@ -42,6 +42,7 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `exec <program> [args]` | Start a program, document, URL or protocol (e.g. `exec wt`, `exec "C:\Tools\my app.exe" -x`, `exec ms-settings:`) |
 | `close` | Close the focused window |
 | `redraw` | Re-apply the layout |
+| `reload-config` | Reload `config.yaml` (keybindings, gaps, window rules, workspaces) without restarting; a broken file is reported and the running config is kept |
 | `exit` | Quit SharpWM, restoring all windows |
 
 ### Default keybindings
@@ -63,7 +64,7 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `Alt+Enter` | Open Windows Terminal |
 | `Alt+E` | Open File Explorer |
 | `Alt+Shift+Q` | Close window |
-| `Alt+Shift+R` | Redraw |
+| `Alt+Shift+R` | Reload config |
 | `Alt+Shift+E` | Exit |
 
 ### Workspaces

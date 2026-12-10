@@ -36,11 +36,14 @@ public static class ConfigLoader
     /// Load config from default path:
     /// %USERPROFILE%\.glzr\sharpwm\config.yaml
     /// </summary>
+    /// <summary>%USERPROFILE%\.sharpwm\config.yaml</summary>
+    public static string DefaultPath { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".sharpwm", "config.yaml");
+
     public static WmConfig LoadDefault()
     {
-        var path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".sharpwm", "config.yaml");
+        var path = DefaultPath;
 
         if (!File.Exists(path))
         {
@@ -148,7 +151,7 @@ public static class ConfigLoader
           - binding: "alt+shift+space"
             command: "toggle-floating"
           - binding: "alt+shift+r"
-            command: "redraw"
+            command: "reload-config"
           # Programs
           - binding: "alt+enter"
             command: "exec wt"
