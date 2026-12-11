@@ -400,9 +400,12 @@ public sealed class CommandDispatcher
 
             var siblings = TilingEngine.TilingChildren(node);
             int target = siblings.IndexOf(child) + (forward ? 1 : -1);
-            if (target < 0 || target >= siblings.Count) continue;
+            bool atEdge = target < 0 || target >= siblings.Count;
+            // At the edge with nothing further that way: only a window inside a nested
+            // split can still move, by leaving that split (A|C below B, move A down → B, C, A).
+            if (atEdge && child == window) continue;
 
-            if (child == window)
+            if (!atEdge && child == window)
             {
                 switch (siblings[target])
                 {
