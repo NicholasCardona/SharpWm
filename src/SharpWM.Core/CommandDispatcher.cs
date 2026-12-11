@@ -32,6 +32,7 @@ public sealed class CommandDispatcher
         ResizeCommand                c => HandleResize(c),
         BalanceCommand               _ => HandleBalance(),
         CloseWindowCommand           _ => HandleCloseWindow(),
+        ToggleMinimizedCommand       _ => HandleMinimize(),
         FocusCommand                 c => HandleFocus(c),
         MoveWindowCommand            c => HandleMoveWindow(c),
         MoveWorkspaceCommand         c => HandleMoveWorkspace(c),
@@ -315,6 +316,18 @@ public sealed class CommandDispatcher
             _state.DetachWindow(window);
             _state.SetFocus(null);
         }
+        return CommandResult.Ok();
+    }
+
+    private CommandResult HandleMinimize()
+    {
+        var window = _state.FocusedWindow;
+        if (window is null || window.IsMinimized || _api is null)
+            return CommandResult.NoOp();
+
+        // The minimize event updates the layout; a minimized window is
+        // restored from the taskbar (or Alt+Tab).
+        _api.Minimize(window.Handle);
         return CommandResult.Ok();
     }
 

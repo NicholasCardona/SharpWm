@@ -85,6 +85,7 @@ internal static class NativeMethods
     public const int SW_HIDE           = 0;
     public const int SW_SHOWNOACTIVATE = 4;
     public const int SW_SHOWNA         = 8;
+    public const int SW_MINIMIZE       = 6;
     public const int SW_RESTORE        = 9;
 
     public const uint SWP_NOSIZE         = 0x0001;

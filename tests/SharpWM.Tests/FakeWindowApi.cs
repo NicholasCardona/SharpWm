@@ -49,4 +49,5 @@ public sealed class FakeWindowApi : IWindowApi
 
     public void Focus(nint handle) => Focused.Add(handle);
     public void Close(nint handle) => Closed.Add(handle);
+    public void Minimize(nint handle) => Minimized.Add(handle);
 }

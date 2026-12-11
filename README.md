@@ -41,10 +41,29 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `toggle-floating` | Float / tile the focused window |
 | `toggle-fullscreen` | Make the focused window cover the monitor (focusing another tiled window of the workspace leaves fullscreen) |
 | `exec <program> [args]` | Start a program, document, URL or protocol (e.g. `exec wt`, `exec "C:\Tools\my app.exe" -x`, `exec ms-settings:`) |
+| `toggle-minimized` | Minimize the focused window |
 | `close` | Close the focused window |
 | `redraw` | Re-apply the layout |
 | `reload-config` | Reload `config.yaml` (keybindings, gaps, window rules, workspaces) without restarting; a broken file is reported and the running config is kept |
 | `exit` | Quit SharpWM, restoring all windows |
+
+### Keybindings
+
+A keybinding can have several key combinations and run several commands in order
+(the same format as GlazeWM, so an existing GlazeWM `keybindings` list can be pasted):
+
+```yaml
+keybindings:
+  - bindings: ["alt+h", "alt+left"]
+    commands: ["focus --direction left"]
+  - bindings: ["alt+shift+1"]
+    commands: ["move --workspace 1", "focus --workspace 1"]
+```
+
+GlazeWM command names are accepted too: `shell-exec`, `toggle-tiling-direction`,
+`focus --next-workspace | --prev-workspace | --recent-workspace`, `toggle-tiling`,
+`toggle-minimized`, `wm-exit`, `wm-reload-config`, `wm-redraw`. Not supported yet:
+binding modes (`wm-enable-binding-mode`), `wm-cycle-focus`.
 
 ### Default keybindings
 
@@ -54,8 +73,8 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `Alt+Shift+1..5` | Move window to workspace |
 | `Alt+N` / `Alt+Shift+N` / `Alt+Backspace` | Next / previous / recent workspace |
 | `Alt+Ctrl+Shift+H/L` | Move workspace to left / right monitor |
-| `Alt+H/J/K/L` | Focus left / down / up / right |
-| `Alt+Shift+H/J/K/L` | Move window left / down / up / right |
+| `Alt+H/J/K/L` or `Alt+←↓↑→` | Focus left / down / up / right |
+| `Alt+Shift+H/J/K/L` or `Alt+Shift+←↓↑→` | Move window left / down / up / right |
 | `Alt+V` | Toggle tiling direction |
 | `Alt+U` / `Alt+P` | Shrink / grow width |
 | `Alt+I` / `Alt+O` | Shrink / grow height |
@@ -64,6 +83,7 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `Alt+Shift+Space` | Toggle floating |
 | `Alt+Enter` | Open Windows Terminal |
 | `Alt+E` | Open File Explorer |
+| `Alt+M` | Minimize window |
 | `Alt+Shift+Q` | Close window |
 | `Alt+Shift+R` | Reload config |
 | `Alt+Shift+E` | Exit |

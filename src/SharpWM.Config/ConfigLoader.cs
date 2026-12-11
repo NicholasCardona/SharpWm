@@ -116,22 +116,22 @@ public static class ConfigLoader
           - binding: "alt+shift+ctrl+h"
             command: "move-workspace --direction left"
           # Focus
-          - binding: "alt+h"
+          - bindings: ["alt+h", "alt+left"]
             command: "focus --direction left"
-          - binding: "alt+j"
+          - bindings: ["alt+j", "alt+down"]
             command: "focus --direction down"
-          - binding: "alt+k"
+          - bindings: ["alt+k", "alt+up"]
             command: "focus --direction up"
-          - binding: "alt+l"
+          - bindings: ["alt+l", "alt+right"]
             command: "focus --direction right"
           # Move
-          - binding: "alt+shift+h"
+          - bindings: ["alt+shift+h", "alt+shift+left"]
             command: "move --direction left"
-          - binding: "alt+shift+j"
+          - bindings: ["alt+shift+j", "alt+shift+down"]
             command: "move --direction down"
-          - binding: "alt+shift+k"
+          - bindings: ["alt+shift+k", "alt+shift+up"]
             command: "move --direction up"
-          - binding: "alt+shift+l"
+          - bindings: ["alt+shift+l", "alt+shift+right"]
             command: "move --direction right"
           # Layout
           - binding: "alt+v"
@@ -158,6 +158,8 @@ public static class ConfigLoader
           - binding: "alt+e"
             command: "exec explorer"
           # Windows / WM
+          - binding: "alt+m"
+            command: "toggle-minimized"
           - binding: "alt+shift+q"
             command: "close"
           - binding: "alt+shift+e"
