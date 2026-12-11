@@ -20,11 +20,16 @@ public sealed class KeyboardHook : IDisposable
     public event Action<string>? OnError;
 
     /// <summary>Registers a key combination. Returns false if already taken by another program.</summary>
-    public bool Register(KeyModifiers modifiers, uint virtualKey, Action callback, string? description = null)
+    /// <param name="repeat">
+    /// Run the callback again while the keys are held down (keyboard auto-repeat),
+    /// e.g. for resizing. Otherwise it runs once per press.
+    /// </param>
+    public bool Register(KeyModifiers modifiers, uint virtualKey, Action callback, string? description = null,
+        bool repeat = false)
     {
         int id = _nextId++;
 
-        if (!RegisterHotKey(0, id, (uint)modifiers | MOD_NOREPEAT, virtualKey))
+        if (!RegisterHotKey(0, id, (uint)modifiers | (repeat ? 0u : MOD_NOREPEAT), virtualKey))
         {
             int err = Marshal.GetLastWin32Error();
             OnError?.Invoke($"Cannot register hotkey '{description ?? $"vk={virtualKey}"}' (error {err}: already in use?)");
