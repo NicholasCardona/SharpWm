@@ -35,7 +35,7 @@ configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 | `focus --direction left\|right\|up\|down` | Focus the nearest window in that direction (crosses monitors) |
 | `move --workspace <name\|next\|prev\|recent>` | Send the focused window to a workspace |
 | `move-workspace --direction left\|right\|up\|down` | Move the focused workspace to the adjacent monitor |
-| `move --direction left\|right\|up\|down` | Swap the focused window with its neighbour (or move it to the next monitor) |
+| `move --direction left\|right\|up\|down` | Move the focused window in the layout: swap with the neighbour, leave its split, or — if the workspace is tiled the other way — take that whole side (two windows side by side + move up → one above the other). At the edge, move it to the monitor in that direction |
 | `tiling-direction toggle\|horizontal\|vertical` | Change where the next window opens relative to the focused one |
 | `resize --width\|--height <±N%\|±Npx>` | Grow / shrink the focused tiled window (% of the monitor) |
 | `balance` | Reset all sizes in the workspace to equal shares |
