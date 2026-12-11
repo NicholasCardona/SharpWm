@@ -112,4 +112,18 @@ public class FullscreenTests
 
         Assert.False(state.FindWindow(1)!.IsFullscreen);
     }
+
+    [Fact]
+    public void ToggleMinimized_MinimizesAndFocusesAnotherWindow()
+    {
+        var (wm, state, api) = Build(2);
+
+        Assert.True(wm.ExecuteCommand("toggle-minimized").Success);
+        Assert.Contains((nint)1, api.Minimized);
+        wm.HandleEvent(WindowEventKind.MinimizeStart, 1); // what Windows sends back
+
+        Assert.Equal((nint)2, state.FocusedWindow!.Handle);
+        Assert.Equal((nint)2, api.Focused.Last());
+        Assert.Equal(new Rect(10, 10, 980, 740), api.Bounds[2]); // the other window takes the space
+    }
 }

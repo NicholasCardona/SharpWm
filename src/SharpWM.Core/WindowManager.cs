@@ -190,7 +190,18 @@ public sealed class WindowManager
         if (window is null || window.IsMinimized == minimized) return;
 
         window.IsMinimized = minimized;
-        if (minimized) window.IsFullscreen = false;
+        if (minimized)
+        {
+            window.IsFullscreen = false;
+            // Hand focus to another window of the workspace instead of leaving it on the minimized one.
+            if (_state.FocusedWindow == window && _state.WorkspaceOf(window) is { } ws)
+            {
+                var next = ws.Windows.FirstOrDefault(w => w != window && w.IsTiling)
+                           ?? ws.Windows.FirstOrDefault(w => w != window && !w.IsMinimized);
+                _state.SetFocus(next);
+                if (next is null && ws.Parent is MonitorContainer m) _state.SetFocusedMonitor(m);
+            }
+        }
         if (!minimized)
             _state.SetFocus(window);
         Redraw();
