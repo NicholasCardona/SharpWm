@@ -80,6 +80,8 @@ public static class ConfigLoader
 
         gaps:
           inner: 8
+          # A single value, or one per side (e.g. room for a status bar on top):
+          # outer: { top: 40px, right: 8px, bottom: 8px, left: 8px }
           outer: 8
 
         # Rules applied to new windows. match_* fields are case-insensitive regular

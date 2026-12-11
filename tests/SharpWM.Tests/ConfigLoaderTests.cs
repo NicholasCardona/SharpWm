@@ -1,3 +1,4 @@
+using SharpWM.Common;
 using SharpWM.Config;
 
 namespace SharpWM.Tests;
@@ -59,8 +60,8 @@ public class ConfigLoaderTests
 
         var config = ConfigLoader.Load(path);
 
-        Assert.Equal(12, config.Gaps.Inner);
-        Assert.Equal(16, config.Gaps.Outer);
+        Assert.Equal(12, config.Gaps.InnerPixels());
+        Assert.Equal(Edges.Uniform(16), config.Gaps.OuterEdges());
     }
 
     [Fact]
