@@ -212,7 +212,14 @@ public sealed class WindowManager
         var window = _state.FindWindow(handle);
         if (window is null) return;
 
-        if (window.IsFloating)
+        if (window.IsFullscreen)
+        {
+            // A fullscreen window dragged with the mouse goes back into the tiling layout
+            // (and swaps with the window it is dropped on).
+            window.IsFullscreen = false;
+            window.IsFloating = false;
+        }
+        else if (window.IsFloating)
         {
             window.LastFloatingBounds = _api.GetBounds(handle);
             return;

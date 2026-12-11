@@ -281,7 +281,13 @@ public sealed class CommandDispatcher
         if (window is null)
             return CommandResult.NoOp();
 
-        window.IsFullscreen = false;
+        if (window.IsFullscreen)
+        {
+            // Fullscreen → back into the tiling layout (never "un-tile" a fullscreen window).
+            window.IsFullscreen = false;
+            window.IsFloating = false;
+            return CommandResult.Ok();
+        }
 
         window.IsFloating = !window.IsFloating;
 
@@ -384,6 +390,12 @@ public sealed class CommandDispatcher
     private CommandResult HandleMoveWindow(MoveWindowCommand cmd)
     {
         var window = _state.FocusedWindow;
+        if (window is { IsFullscreen: true, IsMinimized: false })
+        {
+            // Moving a fullscreen window puts it back into the tiling layout.
+            window.IsFullscreen = false;
+            window.IsFloating = false;
+        }
         if (window is null || !window.IsTiling)
             return CommandResult.NoOp();
         var ws = _state.WorkspaceOf(window);

@@ -126,4 +126,60 @@ public class FullscreenTests
         Assert.Equal((nint)2, api.Focused.Last());
         Assert.Equal(new Rect(10, 10, 980, 740), api.Bounds[2]); // the other window takes the space
     }
+
+    [Fact]
+    public void ToggleFloating_OnFullscreen_GoesBackToTiling()
+    {
+        var (wm, state, api) = Build(2);
+        var slot = api.Bounds[1];
+        wm.ExecuteCommand("toggle-fullscreen");
+
+        wm.ExecuteCommand("toggle-floating"); // Alt+T
+
+        var w = state.FindWindow(1)!;
+        Assert.False(w.IsFullscreen);
+        Assert.False(w.IsFloating);
+        Assert.Equal(slot, api.Bounds[1]);
+    }
+
+    [Fact]
+    public void ToggleFloating_OnFloatingFullscreen_MakesItTiling()
+    {
+        var (wm, state, api) = Build(2);
+        wm.ExecuteCommand("toggle-floating");
+        wm.ExecuteCommand("toggle-fullscreen");
+
+        wm.ExecuteCommand("toggle-floating");
+
+        var w = state.FindWindow(1)!;
+        Assert.False(w.IsFullscreen);
+        Assert.False(w.IsFloating);
+        Assert.Equal(new Rect(10, 10, 485, 740), api.Bounds[1]);
+    }
+
+    [Fact]
+    public void Move_OnFullscreen_TilesAndMoves()
+    {
+        var (wm, state, api) = Build(2);
+        wm.ExecuteCommand("toggle-fullscreen");
+
+        wm.ExecuteCommand("move --direction right");
+
+        Assert.False(state.FindWindow(1)!.IsFullscreen);
+        Assert.Equal(new Rect(505, 10, 485, 740), api.Bounds[1]); // now on the right
+        Assert.Equal(new Rect(10, 10, 485, 740), api.Bounds[2]);
+    }
+
+    [Fact]
+    public void MouseDrag_OnFullscreen_GoesBackToTiling()
+    {
+        var (wm, state, api) = Build(2);
+        wm.ExecuteCommand("toggle-fullscreen");
+
+        api.Bounds[1] = new Rect(600, 100, 300, 300); // dragged onto window 2
+        wm.HandleEvent(WindowEventKind.MoveSizeEnd, 1);
+
+        Assert.False(state.FindWindow(1)!.IsFullscreen);
+        Assert.Equal(new Rect(505, 10, 485, 740), api.Bounds[1]); // swapped with 2
+    }
 }
