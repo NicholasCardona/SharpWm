@@ -68,9 +68,28 @@ catch (ConfigException ex)
     return 1;
 }
 
-var api    = new WindowService();
-var wm     = new WindowManager(state, api, tiling, msg => Console.WriteLine($"[SharpWM] {msg}"), rules,
-    new ProcessLauncher(), settings);
+var api      = new WindowService();
+var launcher = new ProcessLauncher();
+var wm       = new WindowManager(state, api, tiling, msg => Console.WriteLine($"[SharpWM] {msg}"), rules,
+    launcher, settings);
+var shutdownCommands = config.General.ShutdownCommands;
+
+void RunCommands(string what, IEnumerable<string> commands)
+{
+    foreach (var commandText in commands)
+    {
+        try
+        {
+            var result = wm.ExecuteCommand(commandText);
+            if (!result.Success)
+                Console.Error.WriteLine($"[SharpWM] {what} '{commandText}' failed: {result.Error}");
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[SharpWM] {what} '{commandText}' failed: {ex.Message}");
+        }
+    }
+}
 var loop   = new MessageLoop();
 
 wm.ExitRequested += loop.Quit;
@@ -196,7 +215,9 @@ try
             Console.WriteLine($"[SharpWM] Workspace '{name}' is no longer configured but kept (visible or not empty).");
 
         wm.Reconfigure(newTiling, newRules, newSettings);
+        shutdownCommands = newConfig.General.ShutdownCommands;
         Console.WriteLine($"[SharpWM] Configuration reloaded ({newRules.Count} window rules).");
+        RunCommands("config_reload_commands:", newConfig.General.ConfigReloadCommands);
         return CommandResult.Ok();
     };
 
@@ -255,6 +276,10 @@ try
         }
     }
 
+    // ── 8. Startup commands (e.g. start the status bar) ──────────────────────
+
+    Enqueue(() => RunCommands("startup_commands:", config.General.StartupCommands));
+
     Console.WriteLine("[SharpWM] Running — Ctrl+C to exit.");
     using (ipcServer)
     {
@@ -266,8 +291,13 @@ try
 }
 finally
 {
+    // Shutdown commands (e.g. stop the status bar), without console windows flashing.
+    launcher.Hidden = true;
+    RunCommands("shutdown_commands:", shutdownCommands);
+
     // Never leave windows hidden on inactive workspaces.
     wm.RestoreAll();
+
     Console.WriteLine("[SharpWM] Exited, all windows restored.");
     loop.MarkFinished();
 }

@@ -162,7 +162,15 @@ ipc:
 ```
 
 - Close GlazeWM before starting SharpWM: both use port 6123.
-- Leave room for the bar with the outer gap, e.g. `outer: { top: 40, right: 5, bottom: 5, left: 5 }`.
+- The default configuration starts Zebar with SharpWM and stops it on exit, and leaves
+  40px on top for the bar (`outer: { top: 40, right: 8, bottom: 8, left: 8 }`):
+
+```yaml
+general:
+  startup_commands: ["shell-exec zebar"]
+  shutdown_commands: ["shell-exec taskkill /IM zebar.exe /F"]
+  config_reload_commands: []
+```
 - Like in GlazeWM, a workspace is listed only while it is displayed, has windows,
   or has `keep_alive: true` in its configuration.
 - Supported messages: `query monitors | workspaces | windows | focused | tiling-direction |
