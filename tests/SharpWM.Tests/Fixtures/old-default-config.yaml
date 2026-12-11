@@ -1,0 +1,100 @@
+workspaces:
+  - name: "1"
+  - name: "2"
+  - name: "3"
+  - name: "4"
+  - name: "5"
+
+gaps:
+  inner: 8
+  outer: 8
+
+# Rules applied to new windows. match_* fields are case-insensitive regular
+# expressions; action is ignore | float | tile; workspace sends the window there.
+window_rules:
+  - match_process: "^(PowerToys.*|ScreenClippingHost)$"
+    action: ignore
+  - match_title: "^Picture[- ]in[- ]picture$"
+    action: float
+#  - match_process: "^Spotify$"
+#    workspace: "5"
+
+keybindings:
+  # Workspaces
+  - binding: "alt+1"
+    command: "focus --workspace 1"
+  - binding: "alt+2"
+    command: "focus --workspace 2"
+  - binding: "alt+3"
+    command: "focus --workspace 3"
+  - binding: "alt+4"
+    command: "focus --workspace 4"
+  - binding: "alt+5"
+    command: "focus --workspace 5"
+  - binding: "alt+shift+1"
+    command: "move --workspace 1"
+  - binding: "alt+shift+2"
+    command: "move --workspace 2"
+  - binding: "alt+shift+3"
+    command: "move --workspace 3"
+  - binding: "alt+shift+4"
+    command: "move --workspace 4"
+  - binding: "alt+shift+5"
+    command: "move --workspace 5"
+  - binding: "alt+n"
+    command: "focus --workspace next"
+  - binding: "alt+shift+n"
+    command: "focus --workspace prev"
+  - binding: "alt+backspace"
+    command: "focus --workspace recent"
+  - binding: "alt+shift+ctrl+l"
+    command: "move-workspace --direction right"
+  - binding: "alt+shift+ctrl+h"
+    command: "move-workspace --direction left"
+  # Focus
+  - binding: "alt+h"
+    command: "focus --direction left"
+  - binding: "alt+j"
+    command: "focus --direction down"
+  - binding: "alt+k"
+    command: "focus --direction up"
+  - binding: "alt+l"
+    command: "focus --direction right"
+  # Move
+  - binding: "alt+shift+h"
+    command: "move --direction left"
+  - binding: "alt+shift+j"
+    command: "move --direction down"
+  - binding: "alt+shift+k"
+    command: "move --direction up"
+  - binding: "alt+shift+l"
+    command: "move --direction right"
+  # Layout
+  - binding: "alt+v"
+    command: "tiling-direction toggle"
+  - binding: "alt+u"
+    command: "resize --width -2%"
+  - binding: "alt+p"
+    command: "resize --width +2%"
+  - binding: "alt+o"
+    command: "resize --height +2%"
+  - binding: "alt+i"
+    command: "resize --height -2%"
+  - binding: "alt+shift+b"
+    command: "balance"
+  - binding: "alt+f"
+    command: "toggle-fullscreen"
+  - binding: "alt+shift+space"
+    command: "toggle-floating"
+  - binding: "alt+shift+r"
+    command: "reload-config"
+  # Programs
+  - binding: "alt+enter"
+    command: "exec wt"
+  - binding: "alt+e"
+    command: "exec explorer"
+  # Windows / WM
+  - binding: "alt+shift+q"
+    command: "close"
+  - binding: "alt+shift+e"
+    command: "exit"

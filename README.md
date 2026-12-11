@@ -68,6 +68,11 @@ binding modes (`wm-enable-binding-mode`), `wm-cycle-focus`.
 
 ### Default keybindings
 
+The default configuration is written to `%USERPROFILE%\.sharpwm\config.yaml` on first start.
+If that file is still the unmodified default of an older SharpWM version, it is replaced by the
+new default at startup (the old one is kept as `config.yaml.bak`). A customized file is never
+changed: SharpWM prints the default keybindings it does not have, so you can add them.
+
 | Keys | Action |
 |---|---|
 | `Alt+1..5` | Focus workspace |
@@ -81,7 +86,7 @@ binding modes (`wm-enable-binding-mode`), `wm-cycle-focus`.
 | `Alt+I` / `Alt+O` | Shrink / grow height |
 | `Alt+Shift+B` | Balance sizes |
 | `Alt+F` | Toggle fullscreen |
-| `Alt+Shift+Space` | Toggle floating |
+| `Alt+T` or `Alt+Shift+Space` | Toggle floating (move the window freely) |
 | `Alt+Enter` | Open Windows Terminal |
 | `Alt+E` | Open File Explorer |
 | `Alt+M` | Minimize window |
