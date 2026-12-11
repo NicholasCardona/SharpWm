@@ -146,4 +146,47 @@ public class MoveDirectionTests
         Assert.Equal("D1", state.MonitorOf(state.FindWindow(1)!)!.DeviceName);
         Assert.Equal(before, api.Bounds[1]);
     }
+
+    [Fact]
+    public void ThreeColumns_OneUp_ThenAnotherDown_GivesThreeRows()
+    {
+        var (wm, _, api) = Build(3);
+        Focus(wm, 2);
+        wm.ExecuteCommand("move --direction up"); // 2 on top, 1|3 below
+
+        Focus(wm, 1);
+        wm.ExecuteCommand("move --direction down");
+
+        // 2 / 3 / 1: three full-width rows of equal height
+        Assert.Equal(0, api.Bounds[2].Y);
+        Assert.True(api.Bounds[2].Y < api.Bounds[3].Y && api.Bounds[3].Y < api.Bounds[1].Y);
+        foreach (nint h in new nint[] { 1, 2, 3 })
+        {
+            Assert.Equal(1000, api.Bounds[h].Width);
+            Assert.InRange(api.Bounds[h].Height, 266, 267);
+        }
+    }
+
+    [Fact]
+    public void ThreeRows_OneLeft_ThenAnotherRight_GivesThreeColumns()
+    {
+        var (wm, _, api) = Build(3);
+        Focus(wm, 2); wm.ExecuteCommand("move --direction up");
+        Focus(wm, 1); wm.ExecuteCommand("move --direction down"); // rows: 2 / 3 / 1
+        Assert.Equal(1000, api.Bounds[3].Width);
+
+        Focus(wm, 3);
+        wm.ExecuteCommand("move --direction left");  // 3 takes the whole left side, 2 / 1 on the right
+        Assert.Equal(800, api.Bounds[3].Height);
+
+        Focus(wm, 1);
+        wm.ExecuteCommand("move --direction right"); // 1 leaves the stack → three columns 3 | 2 | 1
+
+        Assert.True(api.Bounds[3].X < api.Bounds[2].X && api.Bounds[2].X < api.Bounds[1].X);
+        foreach (nint h in new nint[] { 1, 2, 3 })
+        {
+            Assert.Equal(800, api.Bounds[h].Height);
+            Assert.InRange(api.Bounds[h].Width, 333, 334);
+        }
+    }
 }
