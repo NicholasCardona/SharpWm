@@ -148,4 +148,22 @@ public class AutoTilingTests
         {
             General = new GeneralConfig { AutoTiling = mode, SplitRatio = ratio }
         }));
+
+    [Fact]
+    public void DefaultConfig_EachNewWindowTakesHalfOfTheRemainingSpace()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "sharpwm-tests", Guid.NewGuid().ToString("N"), "config.yaml");
+        var config = ConfigLoader.LoadOrCreate(path, _ => { });
+        var settings = WmSettings.From(config);
+        Assert.Equal(AutoTilingMode.Spiral, settings.AutoTiling);
+
+        var (wm, _, api) = Build(settings.AutoTiling, settings.SplitRatio);
+        Open(wm, api, 1);
+        Open(wm, api, 2);
+        Open(wm, api, 3);
+
+        Assert.Equal(new Rect(0, 0, 500, 800), api.Bounds[1]);   // half of the screen
+        Assert.Equal(new Rect(500, 0, 500, 400), api.Bounds[2]); // half of the rest, turned vertical
+        Assert.Equal(new Rect(500, 400, 500, 400), api.Bounds[3]);
+    }
 }

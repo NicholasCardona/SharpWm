@@ -131,12 +131,13 @@ Values are pixels (`8` or `'8px'`). GlazeWM's `inner_gap` / `outer_gap` keys wor
 ```yaml
 general:
   auto_tiling: spiral   # off | dwindle | spiral
-  split_ratio: 0.618    # share kept by the focused window (0.618 = golden ratio)
+  split_ratio: 0.5      # share kept by the focused window (0.618 = golden ratio)
 ```
 
 With `dwindle` or `spiral` every new window splits the focused one along its longer
 side, so the direction alternates by itself; `spiral` also turns the new window
-clockwise (right, below, left, above…), which with 0.618 draws a golden spiral.
+clockwise (right, below, left, above…). With `0.5` each new window takes half of the
+focused one (1/2, 1/4, 1/8… of the screen); with `0.618` the focused one keeps the golden share.
 A direction chosen explicitly with `tiling-direction` (Alt+V) is respected.
 Each workspace can override it with `auto_tiling: off | dwindle | spiral`.
 
