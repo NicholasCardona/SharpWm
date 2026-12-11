@@ -20,6 +20,7 @@ A tiling window manager for Windows, written in C#. Inspired by [GlazeWM](https:
 - Per-monitor DPI aware, respects the taskbar (monitor working area)
 - Monitors can be plugged / unplugged at runtime; resolution and taskbar changes re-tile automatically
 - All hidden windows are restored when SharpWM exits (Ctrl+C, console closed, `exit` command)
+- GlazeWM-compatible IPC server: [Zebar](https://github.com/glzr-io/zebar) and other GlazeWM status bars work unchanged
 
 ## Usage
 
@@ -143,10 +144,34 @@ window_rules:
     action: float
 ```
 
+### Status bar (Zebar) — GlazeWM IPC
+
+SharpWM speaks the GlazeWM IPC protocol (websocket on `ws://localhost:6123`), so
+[Zebar](https://github.com/glzr-io/zebar) widgets using the `glazewm` provider work
+without changes: workspaces, focused window, `runCommand("focus --workspace 2")`, …
+
+```yaml
+ipc:
+  enabled: true
+  port: 6123
+```
+
+- Close GlazeWM before starting SharpWM: both use port 6123.
+- Leave room for the bar with the outer gap, e.g. `outer: { top: 40, right: 5, bottom: 5, left: 5 }`.
+- Like in GlazeWM, a workspace is listed only while it is displayed, has windows,
+  or has `keep_alive: true` in its configuration.
+- Supported messages: `query monitors | workspaces | windows | focused | tiling-direction |
+  binding-modes | paused | app-metadata`, `command <cmd>`, `sub --events <…|all>`, `unsub --id <id>`.
+  Events: focus, workspace, window managed/unmanaged, tiling direction, monitor and exit events.
+- Only local clients are accepted: connections from web pages other than `localhost`
+  and desktop webviews are refused, so a web site cannot send commands.
+
 ### Known limitations
 
 - Windows of elevated (administrator) processes cannot be moved unless SharpWM itself runs as administrator.
 - A hotkey already registered by another program cannot be used (a message is printed at startup).
+- IPC: binding modes and pause are not implemented (always empty / `false`); window title changes are
+  not pushed to the bar until the next focus or workspace change.
 
 ## Architecture
 

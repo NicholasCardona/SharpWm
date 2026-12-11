@@ -2,6 +2,7 @@
 using SharpWM.Common;
 using SharpWM.Config;
 using SharpWM.Core;
+using SharpWM.Core.Ipc;
 using SharpWM.Platform;
 
 [assembly: SupportedOSPlatform("windows10.0.17763.0")]
@@ -79,6 +80,7 @@ wm.ExitRequested += loop.Quit;
 // the previous one, and the WM logic is not re-entrant.
 var queue = new Queue<Action>();
 bool draining = false;
+GlazeIpc? ipc = null;
 
 void Enqueue(Action action)
 {
@@ -94,6 +96,10 @@ void Enqueue(Action action)
             try { next(); }
             catch (Exception ex) { Console.Error.WriteLine($"[SharpWM] Error: {ex}"); }
         }
+
+        // Status bars learn about what changed during this batch.
+        try { ipc?.PublishChanges(); }
+        catch (Exception ex) { Console.Error.WriteLine($"[SharpWM] IPC error: {ex}"); }
     }
     finally
     {
@@ -220,12 +226,43 @@ try
     using var displays = new DisplayChangeListener();
     displays.DisplayChanged += () => Enqueue(() => wm.UpdateMonitors(MonitorService.EnumerateMonitors()));
 
-    // ── 6. Adopt existing windows and run ────────────────────────────────────
+    // ── 6. Adopt existing windows ────────────────────────────────────────────
 
     Enqueue(() => wm.ManageExisting(WindowService.EnumerateWindows(), WindowService.GetForeground()));
-    Console.WriteLine($"[SharpWM] Managing {state.AllWindows.Count()} windows. Running — Ctrl+C to exit.");
+    Console.WriteLine($"[SharpWM] Managing {state.AllWindows.Count()} windows.");
 
-    loop.Run();
+    // ── 7. IPC server for status bars (GlazeWM protocol, e.g. Zebar) ─────────
+
+    WebSocketServer? ipcServer = null;
+    if (config.Ipc.Enabled)
+    {
+        var glaze = new GlazeIpc(wm, api);
+        ipcServer = new WebSocketServer(config.Ipc.Port,
+            onMessage: (client, text) => loop.Post(() => Enqueue(() => client.Send(glaze.Handle(client, text)))),
+            onClosed: client => loop.Post(() => glaze.RemoveClient(client)),
+            log: msg => Console.Error.WriteLine($"[SharpWM] {msg}"));
+        try
+        {
+            ipcServer.Start();
+            ipc = glaze;
+            Console.WriteLine($"[SharpWM] IPC server on ws://localhost:{ipcServer.Port} (GlazeWM protocol).");
+        }
+        catch (System.Net.Sockets.SocketException ex)
+        {
+            Console.Error.WriteLine($"[SharpWM] IPC server not started on port {config.Ipc.Port}: {ex.Message} (is GlazeWM running?)");
+            ipcServer.Dispose();
+            ipcServer = null;
+        }
+    }
+
+    Console.WriteLine("[SharpWM] Running — Ctrl+C to exit.");
+    using (ipcServer)
+    {
+        loop.Run();
+        ipc?.PublishExiting();
+        ipc = null;
+        Thread.Sleep(50); // let the exit event reach the bars
+    }
 }
 finally
 {

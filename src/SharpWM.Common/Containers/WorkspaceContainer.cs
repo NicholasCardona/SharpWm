@@ -11,6 +11,9 @@ public sealed class WorkspaceContainer : Container
     public int Order { get; set; }
 
     public string Label => string.IsNullOrWhiteSpace(DisplayName) ? Name : $"{Name} ({DisplayName})";
+    /// <summary>Listed to IPC clients (status bars) even when empty and hidden.</summary>
+    public bool KeepAlive { get; set; }
+
     public bool IsActive { get; set; }
     public Direction TilingDirection { get; set; } = Direction.Horizontal;
 

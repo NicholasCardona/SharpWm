@@ -71,6 +71,12 @@ public static class ConfigLoader
           # Share kept by the focused window when it is split (0.618 = golden ratio).
           split_ratio: 0.618
 
+        # Websocket server speaking the GlazeWM IPC protocol, so Zebar and other
+        # GlazeWM status bars work with SharpWM. Close GlazeWM first: same port.
+        ipc:
+          enabled: true
+          port: 6123
+
         workspaces:
           - name: "1"
           - name: "2"
