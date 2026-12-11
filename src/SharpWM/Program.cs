@@ -10,10 +10,25 @@ using SharpWM.Platform;
 // Everything below runs on the main thread: hotkeys, WinEvent callbacks and the
 // layout all depend on this thread pumping Win32 messages (see MessageLoop).
 
+// No console of our own (tray application): log to file, and to the terminal we were started from.
+SharpWM.AppLog.Initialize();
+
+// Errors that stop SharpWM are also shown in a message box: there may be no console to read them.
+int Fatal(string message)
+{
+    Console.Error.WriteLine($"[SharpWM] {message}");
+    NativeDialogs.ShowError("SharpWM", message);
+    return 1;
+}
+
+// One instance at a time (hotkeys and the IPC port can only be taken once).
+using var instance = new Mutex(initiallyOwned: true, @"Local\SharpWM.Instance", out bool firstInstance);
+if (!firstInstance)
+    return Fatal("SharpWM is already running (see the tray icon).");
+
 if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
 {
-    Console.Error.WriteLine("[SharpWM] Windows 10 1809 or later is required.");
-    return 1;
+    return Fatal("Windows 10 1809 or later is required.");
 }
 
 // ── 0. DPI awareness (must precede any windowing call) ───────────────────────
@@ -30,8 +45,7 @@ try
 }
 catch (ConfigException ex)
 {
-    Console.Error.WriteLine($"[SharpWM] Configuration error: {ex.Message}");
-    return 1;
+    return Fatal($"Configuration error: {ex.Message}");
 }
 
 // ── 2. Monitors and state ────────────────────────────────────────────────────
@@ -48,9 +62,10 @@ try
 }
 catch (Exception ex)
 {
-    Console.Error.WriteLine($"[SharpWM] Initialization error: {ex.Message}");
-    return 1;
+    return Fatal($"Initialization error: {ex.Message}");
 }
+foreach (var m in state.AllMonitors)
+    Console.WriteLine($"  {m.DeviceName}{(m.IsPrimary ? " (primary)" : "")}: workspaces {string.Join(", ", m.Workspaces.OrderBy(w => w.Order).Select(w => w.Name))}");
 
 WindowRules rules;
 WmSettings settings;
@@ -64,8 +79,7 @@ try
 }
 catch (ConfigException ex)
 {
-    Console.Error.WriteLine($"[SharpWM] Configuration error: {ex.Message}");
-    return 1;
+    return Fatal($"Configuration error: {ex.Message}");
 }
 
 var api      = new WindowService();
@@ -100,6 +114,7 @@ wm.ExitRequested += loop.Quit;
 var queue = new Queue<Action>();
 bool draining = false;
 GlazeIpc? ipc = null;
+TrayIcon? tray = null;
 
 void Enqueue(Action action)
 {
@@ -119,6 +134,12 @@ void Enqueue(Action action)
         // Status bars learn about what changed during this batch.
         try { ipc?.PublishChanges(); }
         catch (Exception ex) { Console.Error.WriteLine($"[SharpWM] IPC error: {ex}"); }
+
+        if (tray is not null)
+        {
+            var tip = $"SharpWM — workspace {state.FocusedWorkspace?.Label ?? "-"}";
+            if (tray.Tooltip != tip) tray.Tooltip = tip;
+        }
     }
     finally
     {
@@ -280,7 +301,63 @@ try
 
     Enqueue(() => RunCommands("startup_commands:", config.General.StartupCommands));
 
-    Console.WriteLine("[SharpWM] Running — Ctrl+C to exit.");
+    // ── 9. Tray icon ─────────────────────────────────────────────────────────
+
+    var exePath = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "SharpWM.exe");
+
+    void Open(string path)
+    {
+        try
+        {
+            using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // No program associated with the file type (e.g. .yaml): use Notepad.
+            using var _ = System.Diagnostics.Process.Start("notepad.exe", $"\"{path}\"");
+        }
+    }
+
+    IReadOnlyList<TrayMenuItem?> TrayMenu() =>
+    [
+        new TrayMenuItem($"SharpWM — running (workspace {state.FocusedWorkspace?.Label ?? "-"})", null),
+        null,
+        new TrayMenuItem("Reload config", () => Enqueue(() =>
+        {
+            var result = wm.ExecuteCommand("reload-config");
+            if (!result.Success)
+            {
+                Console.Error.WriteLine($"[SharpWM] {result.Error}");
+                NativeDialogs.ShowError("SharpWM", result.Error ?? "Config not reloaded.");
+            }
+        })),
+        new TrayMenuItem("Edit config file", () => Open(ConfigLoader.DefaultPath)),
+        new TrayMenuItem("Open config folder", () => Open(Path.GetDirectoryName(ConfigLoader.DefaultPath)!)),
+        new TrayMenuItem("Open log", () => Open(SharpWM.AppLog.LogPath)),
+        null,
+        new TrayMenuItem("Start with Windows", () =>
+        {
+            bool enable = !StartupRegistration.IsEnabled(exePath);
+            StartupRegistration.Set(enable, exePath);
+            Console.WriteLine(enable
+                ? $"[SharpWM] Will start with Windows: {exePath}"
+                : "[SharpWM] Will no longer start with Windows.");
+        }, Checked: StartupRegistration.IsEnabled(exePath)),
+        null,
+        new TrayMenuItem("Exit", loop.Quit),
+    ];
+
+    try
+    {
+        tray = new TrayIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "sharpwm.ico"), "SharpWM", TrayMenu);
+    }
+    catch (InvalidOperationException ex)
+    {
+        Console.Error.WriteLine($"[SharpWM] Tray icon not available: {ex.Message}");
+    }
+
+    Console.WriteLine($"[SharpWM] Running — exit from the tray icon, Alt+Shift+E or Ctrl+C. Log: {SharpWM.AppLog.LogPath}");
+    using (tray)
     using (ipcServer)
     {
         loop.Run();

@@ -27,6 +27,27 @@ A tiling window manager for Windows, written in C#. Inspired by [GlazeWM](https:
 Run `SharpWM.exe` (or `dotnet run --project src/SharpWM`). On first start a default
 configuration is written to `%USERPROFILE%\.sharpwm\config.yaml`.
 
+SharpWM runs in the background with an icon in the notification area (tray). Its menu:
+reload the config, edit the config file, open the config folder, open the log,
+**Start with Windows** and **Exit**. The output goes to `%USERPROFILE%\.sharpwm\sharpwm.log`
+(the previous run is kept as `sharpwm.log.old`) and, when started from a terminal, to that terminal too.
+Only one instance can run at a time. Each monitor's workspaces are printed at startup:
+workspace 1 goes to the monitor Windows reports as primary (Settings → System → Display →
+"Make this my main display").
+
+### Install and start with Windows
+
+Publish to a folder of its own (not `bin\Debug`, which every build overwrites), run it,
+then tick **Start with Windows** in the tray menu:
+
+```powershell
+dotnet publish .\src\SharpWM -c Release -r win-x64 --self-contained false -o "$env:LOCALAPPDATA\SharpWM"
+& "$env:LOCALAPPDATA\SharpWM\SharpWM.exe"
+```
+
+To update, exit SharpWM from the tray and publish again. `--self-contained true` makes a
+build that does not need the .NET runtime installed.
+
 ### Commands
 
 | Command | Description |
