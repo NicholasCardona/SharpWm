@@ -62,6 +62,15 @@ public static class ConfigLoader
     }
 
     private const string DefaultConfig = """
+        general:
+          # How new windows are placed next to the focused one:
+          #   off     - in the direction of its container (Alt+V decides)
+          #   dwindle - split the focused window along its longer side
+          #   spiral  - like dwindle, turning clockwise (golden spiral with 0.618)
+          auto_tiling: spiral
+          # Share kept by the focused window when it is split (0.618 = golden ratio).
+          split_ratio: 0.618
+
         workspaces:
           - name: "1"
           - name: "2"

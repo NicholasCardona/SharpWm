@@ -62,9 +62,12 @@ public sealed class WindowManager
 
     private readonly IProcessLauncher? _launcher;
 
+    private WmSettings _settings;
+
     public WindowManager(WmState state, IWindowApi api, TilingEngine tiling, Action<string>? log = null,
-        WindowRules? rules = null, IProcessLauncher? launcher = null)
+        WindowRules? rules = null, IProcessLauncher? launcher = null, WmSettings? settings = null)
     {
+        _settings   = settings ?? new WmSettings();
         _launcher   = launcher;
         _rules      = rules ?? WindowRules.Empty;
         _state      = state;
@@ -280,8 +283,9 @@ public sealed class WindowManager
     /// Applies new layout settings and window rules (after a config reload),
     /// then redraws. Rules only affect windows opened from now on.
     /// </summary>
-    public void Reconfigure(TilingEngine tiling, WindowRules rules)
+    public void Reconfigure(TilingEngine tiling, WindowRules rules, WmSettings? settings = null)
     {
+        if (settings is not null) _settings = settings;
         _tiling     = tiling;
         _rules      = rules;
         _dispatcher = new CommandDispatcher(_state, _api, tiling);
@@ -421,12 +425,21 @@ public sealed class WindowManager
         var ws = ruleWorkspace ?? _state.FocusedMonitor?.ActiveWorkspace;
         if (ws is null) return null;
 
-        // Insert next to the focused window (respecting its split), otherwise append.
+        // Insert next to the focused window (respecting its split, or splitting it
+        // when auto-tiling is on), otherwise append.
         var focused = _state.FocusedWindow;
+        var mode = ws.AutoTiling ?? _settings.AutoTiling;
         if (focused is { IsTiling: true, Parent: { } parent } && _state.WorkspaceOf(focused) == ws)
-            parent.InsertChild(parent.Children.IndexOf(focused) + 1, window);
+        {
+            if (mode != AutoTilingMode.Off && window.IsTiling)
+                AutoTiler.Insert(_tiling, ws, focused, window, mode, _settings.SplitRatio);
+            else
+                parent.InsertChild(parent.Children.IndexOf(focused) + 1, window);
+        }
         else
+        {
             ws.AddChild(window);
+        }
 
         if (ws.IsActive)
         {
