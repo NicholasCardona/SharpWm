@@ -97,6 +97,7 @@ public static class ConfigLoader
     /// <summary>Fingerprints of the default configurations written by previous versions.</summary>
     private static readonly HashSet<string> PreviousDefaults =
     [
+        "7917c9a822344bc5b8b81e79cac42407dde956d23d7e81d083d2d75ea9d9413d",
         "6ed6db47f9701dfd452d59360c31ffdd13779e0cb7efec6ff1f8513a0943b23a",
         "bdcf051c7cc8738ac0de145b7572d215a8adede7f6b5ff0d3eee7465e988796a",
         "2236142868033b5738d7b10543fb2779852a4da7df370e512b5a7e57cfc06ed0",
@@ -126,10 +127,11 @@ public static class ConfigLoader
           # How new windows are placed next to the focused one:
           #   off     - in the direction of its container (Alt+V decides)
           #   dwindle - split the focused window along its longer side
-          #   spiral  - like dwindle, turning clockwise (golden spiral with 0.618)
+          #   spiral  - like dwindle, turning clockwise (a spiral of halves)
           auto_tiling: spiral
-          # Share kept by the focused window when it is split (0.618 = golden ratio).
-          split_ratio: 0.618
+          # Share kept by the focused window when it is split: 0.5 = the new window
+          # takes half of it (1/2, 1/4, 1/8…); 0.618 = golden ratio (the new one gets 38%).
+          split_ratio: 0.5
           # Commands run when SharpWM starts / exits / reloads the config.
           # Zebar (status bar, https://github.com/glzr-io/zebar) is started and stopped with SharpWM;
           # remove these two lines if you don't use it.

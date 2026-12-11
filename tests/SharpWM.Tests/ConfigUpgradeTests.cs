@@ -81,7 +81,7 @@ public class ConfigUpgradeTests
         // When this fails because the default configuration changed: add the old value
         // below to ConfigLoader.PreviousDefaults (so untouched configs get upgraded),
         // then put the new value here.
-        Assert.Equal("7917c9a822344bc5b8b81e79cac42407dde956d23d7e81d083d2d75ea9d9413d",
+        Assert.Equal("e01addd8cb0dccad4aa9f38923ae3cdc253db234e35a2e4d7c160f47bca8adc4",
             ConfigLoader.Fingerprint(ConfigLoader.DefaultConfigText));
     }
 
