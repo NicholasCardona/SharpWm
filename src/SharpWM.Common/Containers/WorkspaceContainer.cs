@@ -23,6 +23,25 @@ public sealed class WorkspaceContainer : Container
     /// <summary>Last window that had focus in this workspace (restored on switch).</summary>
     public WindowContainer? LastFocused { get; set; }
 
+    /// <summary>
+    /// 1-based monitor index from <c>bind_to_monitor</c>, or null. A bound workspace
+    /// stays on its monitor; an unbound empty one follows the focused monitor.
+    /// </summary>
+    public int? BindToMonitor { get; set; }
+
+    /// <summary>
+    /// Device name of the monitor this workspace was on before that monitor was
+    /// disconnected; it goes back there when the monitor is reconnected. Null
+    /// when the workspace is on its own monitor.
+    /// </summary>
+    public string? HomeMonitor { get; set; }
+
+    /// <summary>Bounds of <see cref="HomeMonitor"/>, to recognise it if it comes back under another name.</summary>
+    public Rect? HomeBounds { get; set; }
+
+    /// <summary>Whether this workspace was the visible one on <see cref="HomeMonitor"/>.</summary>
+    public bool WasActiveOnHome { get; set; }
+
     public WorkspaceContainer()
     {
         Type = ContainerType.Workspace;

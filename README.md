@@ -18,7 +18,9 @@ A tiling window manager for Windows, written in C#. Inspired by [GlazeWM](https:
 - Floating windows (dialogs and fixed-size windows float automatically)
 - Drag a tiled window onto another one to swap them; resize it with the mouse to change the split ratio
 - Per-monitor DPI aware, respects the taskbar (monitor working area)
-- Monitors can be plugged / unplugged at runtime; resolution and taskbar changes re-tile automatically
+- Monitors can be plugged / unplugged at runtime; resolution and taskbar changes re-tile automatically.
+  When a monitor is unplugged its workspaces move (hidden) to the primary monitor, and they go
+  back to it when it is plugged in again
 - All hidden windows are restored when SharpWM exits (Ctrl+C, console closed, `exit` command)
 - GlazeWM-compatible IPC server: [Zebar](https://github.com/glzr-io/zebar) and other GlazeWM status bars work unchanged
 
@@ -152,7 +154,8 @@ workspaces:
 ```
 
 Workspaces without `bind_to_monitor` are spread so every monitor gets one; the rest
-go to the primary monitor.
+go to the primary monitor. Focusing (or moving a window to) an empty, hidden workspace
+without `bind_to_monitor` opens it on the focused monitor, like GlazeWM.
 
 ### Window rules
 

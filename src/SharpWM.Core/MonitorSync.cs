@@ -20,8 +20,11 @@ public static class MonitorSync
 
     /// <summary>
     /// - existing monitors (same device name): bounds / working area / primary flag updated;
-    /// - removed monitors: their workspaces (and windows) move to the primary monitor, hidden;
-    /// - new monitors: get an inactive workspace from another monitor, or a new one.
+    /// - removed monitors: their workspaces (and windows) move to the primary monitor, hidden,
+    ///   remembering where they came from;
+    /// - new monitors: get back the workspaces that were on them (matched by device name,
+    ///   then by position, then any workspace whose monitor is still missing); otherwise
+    ///   an inactive workspace from another monitor, or a new one.
     /// An empty <paramref name="detected"/> list is ignored (displays briefly off).
     /// </summary>
     public static Result Apply(WmState state, IReadOnlyList<MonitorContainer> detected)
@@ -70,12 +73,18 @@ public static class MonitorSync
             foreach (var ws in m.Workspaces.OrderBy(w => w.Order).ToList())
             {
                 m.RemoveChild(ws);
+                ws.HomeMonitor = m.DeviceName;
+                ws.HomeBounds = m.Bounds;
+                ws.WasActiveOnHome = ws.IsActive;
                 ws.IsActive = false;
                 primary.AddChild(ws);
             }
             state.Root.RemoveChild(m);
             removed.Add(m.DeviceName);
         }
+
+        // 3b. New monitors take back the workspaces that were on them.
+        RestoreHomeWorkspaces(state, newMonitors);
 
         // 4. Every monitor needs an active workspace.
         foreach (var m in state.AllMonitors.Where(m => !m.Workspaces.Any()))
@@ -112,5 +121,59 @@ public static class MonitorSync
             state.SetFocusedMonitor(state.FocusedMonitor ?? primary);
 
         return new Result(added, removed, updated);
+    }
+
+    private static void RestoreHomeWorkspaces(WmState state, List<MonitorContainer> newMonitors)
+    {
+        if (newMonitors.Count == 0) return;
+        var present = state.AllMonitors.Select(m => m.DeviceName).ToHashSet();
+
+        // Workspaces waiting for a monitor that is still missing.
+        List<WorkspaceContainer> Orphans() => state.AllWorkspaces
+            .Where(w => w.HomeMonitor is { } home && (!present.Contains(home) || newMonitors.Any(n => n.DeviceName == home)))
+            .ToList();
+
+        // Exact name first, then same position (Windows can rename a reconnected
+        // display), then whatever is left.
+        var matchers = new Func<WorkspaceContainer, MonitorContainer, bool>[]
+        {
+            (w, m) => w.HomeMonitor == m.DeviceName,
+            (w, m) => w.HomeBounds == m.Bounds && !present.Contains(w.HomeMonitor!),
+            (w, m) => !present.Contains(w.HomeMonitor!),
+        };
+        var served = new HashSet<MonitorContainer>();
+        foreach (var match in matchers)
+        {
+            foreach (var m in newMonitors.Where(n => !served.Contains(n)))
+            {
+                var home = Orphans().Where(w => match(w, m)).ToList();
+                if (home.Count == 0) continue;
+                // With the fallback, take only the workspaces of one missing monitor.
+                var name = home[0].HomeMonitor;
+                home = home.Where(w => w.HomeMonitor == name).OrderBy(w => w.Order).ToList();
+
+                foreach (var ws in home)
+                {
+                    if (ws.Parent is MonitorContainer from)
+                    {
+                        from.RemoveChild(ws);
+                        // The monitor it was shown on needs another visible workspace.
+                        if (ws.IsActive && from.Workspaces.Any())
+                            (state.RecentWorkspace is { } r && r.Parent == from ? r : from.Workspaces.OrderBy(w => w.Order).First()).IsActive = true;
+                    }
+                    ws.IsActive = false;
+                    m.AddChild(ws);
+                }
+                var active = home.FirstOrDefault(w => w.WasActiveOnHome) ?? home[0];
+                active.IsActive = true;
+                foreach (var ws in home)
+                {
+                    ws.HomeMonitor = null;
+                    ws.HomeBounds = null;
+                    ws.WasActiveOnHome = false;
+                }
+                served.Add(m);
+            }
+        }
     }
 }

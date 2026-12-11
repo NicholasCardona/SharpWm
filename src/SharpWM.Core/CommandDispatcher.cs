@@ -85,12 +85,30 @@ public sealed class CommandDispatcher
                 ? CommandResult.NoOp()
                 : CommandResult.Fail($"Workspace '{cmd.WorkspaceName}' not found");
 
+        BringToFocusedMonitor(target);
         var monitor = target.Parent as MonitorContainer;
         if (monitor is null)
             return CommandResult.Fail("Monitor not found for workspace");
 
         ActivateWorkspace(monitor, target);
         return CommandResult.Ok();
+    }
+
+    /// <summary>
+    /// An empty, hidden workspace not bound to a monitor is "created" where the
+    /// user is: it moves to the focused monitor (like GlazeWM, where empty
+    /// workspaces don't exist and are created on the focused monitor).
+    /// </summary>
+    private void BringToFocusedMonitor(WorkspaceContainer target)
+    {
+        if (target.IsActive || target.Windows.Any() || target.BindToMonitor is not null) return;
+        if (_state.FocusedMonitor is not { } focused || target.Parent is not MonitorContainer from || from == focused) return;
+
+        from.RemoveChild(target);
+        focused.AddChild(target);
+        target.HomeMonitor = null;
+        target.HomeBounds = null;
+        target.WasActiveOnHome = false;
     }
 
     private void ActivateWorkspace(MonitorContainer monitor, WorkspaceContainer target)
@@ -123,6 +141,7 @@ public sealed class CommandDispatcher
         if (source == target)
             return CommandResult.NoOp();
 
+        BringToFocusedMonitor(target);
         _state.DetachWindow(window);
         target.AddChild(window);
         target.LastFocused = window;
@@ -167,6 +186,8 @@ public sealed class CommandDispatcher
 
         source.RemoveChild(ws);
         target.AddChild(ws);
+        ws.HomeMonitor = null;
+        ws.HomeBounds = null;
         _state.ActivateWorkspace(replacement);
         _state.ActivateWorkspace(ws);
 
