@@ -97,6 +97,7 @@ public static class ConfigLoader
     /// <summary>Fingerprints of the default configurations written by previous versions.</summary>
     private static readonly HashSet<string> PreviousDefaults =
     [
+        "6ed6db47f9701dfd452d59360c31ffdd13779e0cb7efec6ff1f8513a0943b23a",
         "bdcf051c7cc8738ac0de145b7572d215a8adede7f6b5ff0d3eee7465e988796a",
         "2236142868033b5738d7b10543fb2779852a4da7df370e512b5a7e57cfc06ed0",
         "88d759508d08d7f4a8f36f5a2d6b14713cce387cad15534bd1e6ea60fd6e5403",
@@ -129,6 +130,12 @@ public static class ConfigLoader
           auto_tiling: spiral
           # Share kept by the focused window when it is split (0.618 = golden ratio).
           split_ratio: 0.618
+          # Commands run when SharpWM starts / exits / reloads the config.
+          # Zebar (status bar, https://github.com/glzr-io/zebar) is started and stopped with SharpWM;
+          # remove these two lines if you don't use it.
+          startup_commands: ["shell-exec zebar"]
+          shutdown_commands: ["shell-exec taskkill /IM zebar.exe /F"]
+          config_reload_commands: []
 
         # Websocket server speaking the GlazeWM IPC protocol, so Zebar and other
         # GlazeWM status bars work with SharpWM. Close GlazeWM first: same port.
@@ -145,14 +152,14 @@ public static class ConfigLoader
 
         gaps:
           inner: 8
-          # A single value, or one per side (e.g. room for a status bar on top):
-          # outer: { top: 40px, right: 8px, bottom: 8px, left: 8px }
-          outer: 8
+          # A single value (outer: 8) or one per side. The 40px on top leave room
+          # for the status bar (Zebar).
+          outer: { top: 40, right: 8, bottom: 8, left: 8 }
 
         # Rules applied to new windows. match_* fields are case-insensitive regular
         # expressions; action is ignore | float | tile; workspace sends the window there.
         window_rules:
-          - match_process: "^(PowerToys.*|ScreenClippingHost)$"
+          - match_process: "^(PowerToys.*|ScreenClippingHost|zebar)$"
             action: ignore
           - match_title: "^Picture[- ]in[- ]picture$"
             action: float
