@@ -371,31 +371,121 @@ public sealed class CommandDispatcher
 
     // ── Move window ──────────────────────────────────────────────
 
+    /// <summary>
+    /// Moves the focused window in the tree, like GlazeWM:
+    /// <list type="bullet">
+    /// <item>next to a sibling in that direction: swap with it (or enter it, if it is a split);</item>
+    /// <item>at the edge of a split: leave the split, next to it in the first ancestor along that axis;</item>
+    /// <item>at the edge of a workspace tiled the other way: the workspace turns to that
+    /// direction and the window takes the whole side (A|B + move B up → B over A);</item>
+    /// <item>at the edge of the workspace along that axis: to the monitor in that direction.</item>
+    /// </list>
+    /// </summary>
     private CommandResult HandleMoveWindow(MoveWindowCommand cmd)
     {
         var window = _state.FocusedWindow;
         if (window is null || !window.IsTiling)
             return CommandResult.NoOp();
+        var ws = _state.WorkspaceOf(window);
+        if (ws is null) return CommandResult.NoOp();
 
-        var target = FindNeighbour(window, cmd.Direction);
-        if (target is not null)
+        var axis = cmd.Direction is MoveDirection.Left or MoveDirection.Right ? Direction.Horizontal : Direction.Vertical;
+        bool forward = cmd.Direction is MoveDirection.Right or MoveDirection.Down;
+
+        // 1. Inside the workspace: walk up until a container along this axis has room.
+        Container child = window;
+        for (var node = window.Parent; node is SplitContainer or WorkspaceContainer; child = node, node = node.Parent)
         {
-            WmState.SwapWindows(window, target);
+            if (DirectionOf(node) != axis) continue;
+
+            var siblings = TilingEngine.TilingChildren(node);
+            int target = siblings.IndexOf(child) + (forward ? 1 : -1);
+            if (target < 0 || target >= siblings.Count) continue;
+
+            if (child == window)
+            {
+                switch (siblings[target])
+                {
+                    case WindowContainer other:
+                        WmState.SwapWindows(window, other);
+                        break;
+                    case SplitContainer split:
+                        _state.DetachWindow(window);
+                        if (split.Direction == axis)
+                            split.InsertChild(forward ? 0 : split.Children.Count, window);
+                        else
+                            split.AddChild(window);
+                        break;
+                }
+            }
+            else
+            {
+                // Leave the split: next to it, in this container.
+                int index = node.Children.IndexOf(child);
+                _state.DetachWindow(window); // the branch keeps its index (it may be flattened)
+                node.InsertChild(forward ? index + 1 : index, window);
+            }
+            _state.SetFocus(window);
             return CommandResult.Ok();
         }
 
-        // No neighbour: move the window to the adjacent monitor.
+        // 2. Workspace tiled the other way: turn it, the window takes the whole side.
+        if (ws.TilingDirection != axis && TilingEngine.TilingChildren(ws).Count(c => c != window) > 0)
+        {
+            _state.DetachWindow(window);
+            var rest = TilingEngine.TilingChildren(ws);
+            if (rest.Count == 1 && rest[0] is SplitContainer only && only.Direction == axis)
+            {
+                // Already split along this axis: unwrap it instead of nesting the same direction.
+                int at = ws.Children.IndexOf(only);
+                ws.RemoveChild(only);
+                foreach (var c in only.Children.ToList())
+                {
+                    double weight = c.Weight;
+                    ws.InsertChild(at++, c);
+                    c.Weight = weight;
+                }
+            }
+            else if (rest.Count > 1)
+            {
+                var wrapper = new SplitContainer { Direction = ws.TilingDirection };
+                int at = ws.Children.IndexOf(rest[0]);
+                foreach (var c in rest)
+                {
+                    double weight = c.Weight;
+                    wrapper.AddChild(c);
+                    c.Weight = weight;
+                }
+                ws.InsertChild(at, wrapper);
+            }
+            ws.TilingDirection = axis;
+
+            var others = TilingEngine.TilingChildren(ws);
+            double share = others.Sum(c => c.Weight) / Math.Max(1, others.Count);
+            int position = forward ? ws.Children.Count : 0;
+            ws.InsertChild(position, window);
+            window.Weight = share;
+            _state.SetFocus(window);
+            return CommandResult.Ok();
+        }
+
+        // 3. Edge of the workspace: move the window to the adjacent monitor.
         var monitor = _state.MonitorOf(window);
         var next = monitor is null ? null : FindMonitor(monitor, cmd.Direction);
         if (next?.ActiveWorkspace is not { } nextWs)
             return CommandResult.NoOp();
 
         _state.DetachWindow(window);
-        nextWs.AddChild(window);
+        // Enter from the side we come from (moving up → at the bottom of the monitor above).
+        if (nextWs.TilingDirection == axis && !forward)
+            nextWs.AddChild(window);
+        else if (nextWs.TilingDirection == axis)
+            nextWs.InsertChild(0, window);
+        else
+            nextWs.AddChild(window);
         _state.SetFocus(window);
         return CommandResult.Ok();
     }
-
 
     // ── Geometry helpers ─────────────────────────────────────────
 
