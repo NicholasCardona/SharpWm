@@ -66,6 +66,7 @@ public static class WmStartup
                 Name        = cfg.Name,
                 DisplayName = cfg.DisplayName,
                 Order       = i,
+                AutoTiling  = WmSettings.ParseAutoTiling(cfg.AutoTiling, $"workspaces[{cfg.Name}].auto_tiling"),
                 IsActive    = !target.Workspaces.Any(),
             });
         }
@@ -107,6 +108,7 @@ public static class WmStartup
             }
             ws.DisplayName = cfg.DisplayName;
             ws.Order = i;
+            ws.AutoTiling = WmSettings.ParseAutoTiling(cfg.AutoTiling, $"workspaces[{cfg.Name}].auto_tiling");
         }
 
         var configured = configs.Select(c => c.Name).ToHashSet();
@@ -122,6 +124,13 @@ public static class WmStartup
             m.RemoveChild(ws);
         }
         return kept;
+    }
+
+    /// <summary>Validates the workspace settings without changing anything. Throws <see cref="ConfigException"/>.</summary>
+    public static void ValidateWorkspaces(WmConfig config)
+    {
+        foreach (var w in config.Workspaces)
+            WmSettings.ParseAutoTiling(w.AutoTiling, $"workspaces[{w.Name}].auto_tiling");
     }
 
     private static List<WorkspaceConfig> DefaultWorkspaces() =>

@@ -11,4 +11,7 @@ public sealed class WorkspaceConfig
     /// left to right (then top to bottom). Unset: distributed automatically.
     /// </summary>
     public int? BindToMonitor { get; init; }
+
+    /// <summary>Overrides general.auto_tiling for this workspace: off, dwindle or spiral.</summary>
+    public string? AutoTiling { get; init; }
 }

@@ -88,6 +88,20 @@ binding modes (`wm-enable-binding-mode`), `wm-cycle-focus`.
 | `Alt+Shift+R` | Reload config |
 | `Alt+Shift+E` | Exit |
 
+### Auto-tiling (dwindle / golden spiral)
+
+```yaml
+general:
+  auto_tiling: spiral   # off | dwindle | spiral
+  split_ratio: 0.618    # share kept by the focused window (0.618 = golden ratio)
+```
+
+With `dwindle` or `spiral` every new window splits the focused one along its longer
+side, so the direction alternates by itself; `spiral` also turns the new window
+clockwise (right, below, left, above…), which with 0.618 draws a golden spiral.
+A direction chosen explicitly with `tiling-direction` (Alt+V) is respected.
+Each workspace can override it with `auto_tiling: off | dwindle | spiral`.
+
 ### Workspaces
 
 ```yaml

@@ -14,6 +14,9 @@ public sealed class WorkspaceContainer : Container
     public bool IsActive { get; set; }
     public Direction TilingDirection { get; set; } = Direction.Horizontal;
 
+    /// <summary>Per-workspace auto-tiling mode; null = the global setting.</summary>
+    public AutoTilingMode? AutoTiling { get; set; }
+
     /// <summary>Last window that had focus in this workspace (restored on switch).</summary>
     public WindowContainer? LastFocused { get; set; }
 

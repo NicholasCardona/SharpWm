@@ -52,8 +52,10 @@ catch (Exception ex)
 }
 
 WindowRules rules;
+WmSettings settings;
 try
 {
+    settings = WmSettings.From(config);
     rules = WindowRules.From(config.WindowRules);
     if (rules.Count > 0) Console.WriteLine($"[SharpWM] Window rules: {rules.Count}");
 }
@@ -66,7 +68,7 @@ catch (ConfigException ex)
 var api    = new WindowService();
 var tiling = new TilingEngine(config.Gaps.Inner, config.Gaps.Outer);
 var wm     = new WindowManager(state, api, tiling, msg => Console.WriteLine($"[SharpWM] {msg}"), rules,
-    new ProcessLauncher());
+    new ProcessLauncher(), settings);
 var loop   = new MessageLoop();
 
 wm.ExitRequested += loop.Quit;
@@ -165,10 +167,13 @@ try
     {
         WmConfig newConfig;
         WindowRules newRules;
+        WmSettings newSettings;
         try
         {
             newConfig = ConfigLoader.Load(ConfigLoader.DefaultPath);
             newRules = WindowRules.From(newConfig.WindowRules);
+            newSettings = WmSettings.From(newConfig);
+            WmStartup.ValidateWorkspaces(newConfig);
         }
         catch (ConfigException ex)
         {
@@ -181,7 +186,7 @@ try
         foreach (var name in WmStartup.SyncWorkspaces(state, newConfig))
             Console.WriteLine($"[SharpWM] Workspace '{name}' is no longer configured but kept (visible or not empty).");
 
-        wm.Reconfigure(new TilingEngine(newConfig.Gaps.Inner, newConfig.Gaps.Outer), newRules);
+        wm.Reconfigure(new TilingEngine(newConfig.Gaps.Inner, newConfig.Gaps.Outer), newRules, newSettings);
         Console.WriteLine($"[SharpWM] Configuration reloaded ({newRules.Count} window rules).");
         return CommandResult.Ok();
     };
