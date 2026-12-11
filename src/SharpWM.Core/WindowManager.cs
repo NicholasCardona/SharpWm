@@ -51,6 +51,9 @@ public sealed class WindowManager
 
     public WmState State => _state;
 
+    /// <summary>Current layout engine (replaced on reload-config).</summary>
+    public TilingEngine Tiling => _tiling;
+
     /// <summary>
     /// Executed by the "reload-config" command: reloads the configuration
     /// (set by the host, which owns the config file and the hotkeys).

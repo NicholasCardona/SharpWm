@@ -65,6 +65,7 @@ public static class WmStartup
             {
                 Name        = cfg.Name,
                 DisplayName = cfg.DisplayName,
+                KeepAlive   = cfg.KeepAlive,
                 Order       = i,
                 AutoTiling  = WmSettings.ParseAutoTiling(cfg.AutoTiling, $"workspaces[{cfg.Name}].auto_tiling"),
                 IsActive    = !target.Workspaces.Any(),
@@ -107,6 +108,7 @@ public static class WmStartup
                 target.AddChild(ws);
             }
             ws.DisplayName = cfg.DisplayName;
+            ws.KeepAlive = cfg.KeepAlive;
             ws.Order = i;
             ws.AutoTiling = WmSettings.ParseAutoTiling(cfg.AutoTiling, $"workspaces[{cfg.Name}].auto_tiling");
         }

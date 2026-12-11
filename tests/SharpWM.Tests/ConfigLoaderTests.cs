@@ -50,6 +50,30 @@ public class ConfigLoaderTests
     }
 
     [Fact]
+    public void Load_ParsesIpc()
+    {
+        var path = WriteTempConfig("""
+            ipc:
+              enabled: false
+              port: 7000
+            """);
+
+        var config = ConfigLoader.Load(path);
+
+        Assert.False(config.Ipc.Enabled);
+        Assert.Equal(7000, config.Ipc.Port);
+    }
+
+    [Fact]
+    public void Load_IpcDefaultsToGlazeWmPort()
+    {
+        var config = ConfigLoader.Load(WriteTempConfig("workspaces: []"));
+
+        Assert.True(config.Ipc.Enabled);
+        Assert.Equal(6123, config.Ipc.Port);
+    }
+
+    [Fact]
     public void Load_ParsesGapsCorrectly()
     {
         var path = WriteTempConfig("""

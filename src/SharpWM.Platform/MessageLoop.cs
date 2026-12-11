@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.Versioning;
 using static SharpWM.Platform.NativeMethods;
 
@@ -13,6 +14,8 @@ public sealed class MessageLoop
     private readonly uint _threadId = GetCurrentThreadId();
     private readonly ConsoleCtrlHandler _ctrlHandler;
     private readonly ManualResetEventSlim _finished = new(false);
+    private readonly ConcurrentQueue<Action> _posted = new();
+    private const uint WM_APP_INVOKE = 0x8000 + 1; // WM_APP + 1
 
     /// <summary>Raised on the loop thread for every WM_HOTKEY (argument: hotkey id).</summary>
     public event Action<int>? HotKey;
@@ -39,6 +42,16 @@ public sealed class MessageLoop
                     continue;
                 }
 
+                if (msg.message == WM_APP_INVOKE && msg.hwnd == 0)
+                {
+                    while (_posted.TryDequeue(out var action))
+                    {
+                        try { action(); }
+                        catch (Exception ex) { Console.Error.WriteLine($"[SharpWM] Error: {ex}"); }
+                    }
+                    continue;
+                }
+
                 TranslateMessage(ref msg);
                 DispatchMessageW(ref msg);
             }
@@ -51,6 +64,13 @@ public sealed class MessageLoop
 
     /// <summary>Signals that cleanup after <see cref="Run"/> is complete.</summary>
     public void MarkFinished() => _finished.Set();
+
+    /// <summary>Thread-safe: runs <paramref name="action"/> on the loop thread.</summary>
+    public void Post(Action action)
+    {
+        _posted.Enqueue(action);
+        PostThreadMessageW(_threadId, WM_APP_INVOKE, 0, 0);
+    }
 
     /// <summary>Thread-safe: asks the loop to stop.</summary>
     public void Quit() => PostThreadMessageW(_threadId, WM_QUIT, 0, 0);
