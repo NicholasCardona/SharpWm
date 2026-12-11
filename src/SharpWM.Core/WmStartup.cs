@@ -66,6 +66,7 @@ public static class WmStartup
                 Name        = cfg.Name,
                 DisplayName = cfg.DisplayName,
                 KeepAlive   = cfg.KeepAlive,
+                BindToMonitor = cfg.BindToMonitor,
                 Order       = i,
                 AutoTiling  = WmSettings.ParseAutoTiling(cfg.AutoTiling, $"workspaces[{cfg.Name}].auto_tiling"),
                 IsActive    = !target.Workspaces.Any(),
@@ -109,6 +110,7 @@ public static class WmStartup
             }
             ws.DisplayName = cfg.DisplayName;
             ws.KeepAlive = cfg.KeepAlive;
+            ws.BindToMonitor = cfg.BindToMonitor;
             ws.Order = i;
             ws.AutoTiling = WmSettings.ParseAutoTiling(cfg.AutoTiling, $"workspaces[{cfg.Name}].auto_tiling");
         }

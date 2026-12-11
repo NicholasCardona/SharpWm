@@ -125,4 +125,56 @@ public class MonitorSyncTests
         Assert.Equal(0, b.Bounds.X);
         Assert.Equal(5, b.Workspaces.Count());
     }
+
+    [Fact]
+    public void Replug_WorkspacesGoBackToTheirMonitor()
+    {
+        var (wm, state, api) = Build(Mon("A", 0, primary: true), Mon("B", 1000));
+        api.AddWindow(1, bounds: new Rect(100, 100, 300, 300));
+        api.AddWindow(2, bounds: new Rect(1100, 100, 300, 300));
+        wm.ManageExisting([1, 2], foreground: 1);
+        Assert.Equal("2", state.GetMonitor("B")!.ActiveWorkspace!.Name);
+
+        wm.UpdateMonitors([Mon("A", 0, primary: true)]);
+        wm.UpdateMonitors([Mon("A", 0, primary: true), Mon("B", 1000)]);
+
+        var a = state.GetMonitor("A")!;
+        var b = state.GetMonitor("B")!;
+        Assert.Equal("1", a.ActiveWorkspace!.Name);
+        Assert.Equal("2", b.ActiveWorkspace!.Name);
+        Assert.DoesNotContain(a.Workspaces, w => w.Name == "2");
+        Assert.Contains(1, api.Visible);
+        Assert.Contains(2, api.Visible);
+        Assert.All(state.AllWorkspaces, w => Assert.Null(w.HomeMonitor));
+    }
+
+    [Fact]
+    public void Replug_UnderAnotherName_SamePosition_GetsTheWorkspacesBack()
+    {
+        var (wm, state, api) = Build(Mon("A", 0, primary: true), Mon("B", 1000));
+        api.AddWindow(2, bounds: new Rect(1100, 100, 300, 300));
+        wm.ManageExisting([2], foreground: 2);
+
+        wm.UpdateMonitors([Mon("A", 0, primary: true)]);
+        wm.UpdateMonitors([Mon("A", 0, primary: true), Mon("C", 1000)]);
+
+        Assert.Equal("2", state.GetMonitor("C")!.ActiveWorkspace!.Name);
+        Assert.Equal("1", state.GetMonitor("A")!.ActiveWorkspace!.Name);
+    }
+
+    [Fact]
+    public void Replug_WhileTheWorkspaceIsShownOnPrimary_PrimaryShowsAnotherOne()
+    {
+        var (wm, state, api) = Build(Mon("A", 0, primary: true), Mon("B", 1000));
+        api.AddWindow(2, bounds: new Rect(1100, 100, 300, 300));
+        wm.ManageExisting([2], foreground: 2);
+
+        wm.UpdateMonitors([Mon("A", 0, primary: true)]);
+        wm.ExecuteCommand("focus --workspace 2");
+        wm.UpdateMonitors([Mon("A", 0, primary: true), Mon("B", 1000)]);
+
+        Assert.Equal("2", state.GetMonitor("B")!.ActiveWorkspace!.Name);
+        Assert.NotNull(state.GetMonitor("A")!.ActiveWorkspace);
+        Assert.Single(state.AllMonitors.SelectMany(m => m.Workspaces), w => w.Name == "2");
+    }
 }

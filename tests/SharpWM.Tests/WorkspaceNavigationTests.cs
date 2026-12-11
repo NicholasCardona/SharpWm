@@ -190,4 +190,72 @@ public class WorkspaceNavigationTests
 
         Assert.False(wm.ExecuteCommand("move-workspace --direction left").Success);
     }
+
+    // ── Empty workspaces follow the focused monitor ──────────────
+
+    [Fact]
+    public void FocusEmptyWorkspace_FromOtherMonitor_OpensItThere()
+    {
+        var (wm, state, _) = Build(null, Monitor("D1", 0, primary: true), Monitor("D2", 1000));
+        // D1: 1 (active), 3, 4, 5 — D2: 2 (active)
+        wm.ExecuteCommand("focus --workspace 2");
+        Assert.Equal("D2", state.FocusedMonitor!.DeviceName);
+
+        wm.ExecuteCommand("focus --workspace 3");
+
+        var d2 = state.GetMonitor("D2")!;
+        Assert.Equal("3", d2.ActiveWorkspace!.Name);
+        Assert.Equal("1", state.GetMonitor("D1")!.ActiveWorkspace!.Name);
+        Assert.Equal(d2, state.FocusedMonitor);
+    }
+
+    [Fact]
+    public void FocusWorkspaceWithWindows_StaysOnItsMonitor()
+    {
+        var (wm, state, api) = Build(null, Monitor("D1", 0, primary: true), Monitor("D2", 1000));
+        api.AddWindow(1, bounds: new Rect(100, 100, 300, 300));
+        wm.ManageExisting([1], foreground: 1);
+        wm.ExecuteCommand("move --workspace 3");
+        wm.ExecuteCommand("focus --workspace 2");
+
+        wm.ExecuteCommand("focus --workspace 3");
+
+        Assert.Equal("3", state.GetMonitor("D1")!.ActiveWorkspace!.Name);
+        Assert.Equal("2", state.GetMonitor("D2")!.ActiveWorkspace!.Name);
+    }
+
+    [Fact]
+    public void FocusEmptyWorkspace_BoundToMonitor_StaysThere()
+    {
+        var config = new WmConfig
+        {
+            Workspaces =
+            [
+                new WorkspaceConfig { Name = "1", BindToMonitor = 1 },
+                new WorkspaceConfig { Name = "2", BindToMonitor = 2 },
+                new WorkspaceConfig { Name = "3", BindToMonitor = 1 },
+            ],
+        };
+        var (wm, state, _) = Build(config, Monitor("D1", 0, primary: true), Monitor("D2", 1000));
+        wm.ExecuteCommand("focus --workspace 2");
+
+        wm.ExecuteCommand("focus --workspace 3");
+
+        Assert.Equal("3", state.GetMonitor("D1")!.ActiveWorkspace!.Name);
+        Assert.Equal("2", state.GetMonitor("D2")!.ActiveWorkspace!.Name);
+    }
+
+    [Fact]
+    public void MoveWindowToEmptyWorkspace_PutsItOnTheFocusedMonitor()
+    {
+        var (wm, state, api) = Build(null, Monitor("D1", 0, primary: true), Monitor("D2", 1000));
+        api.AddWindow(1, bounds: new Rect(1100, 100, 300, 300));
+        wm.ManageExisting([1], foreground: 1);
+
+        wm.ExecuteCommand("move --workspace 3");
+        wm.ExecuteCommand("focus --workspace 3");
+
+        Assert.Equal("3", state.GetMonitor("D2")!.ActiveWorkspace!.Name);
+        Assert.Equal(1, state.FocusedWindow!.Handle);
+    }
 }
