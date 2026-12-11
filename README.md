@@ -88,6 +88,17 @@ binding modes (`wm-enable-binding-mode`), `wm-cycle-focus`.
 | `Alt+Shift+R` | Reload config |
 | `Alt+Shift+E` | Exit |
 
+### Gaps
+
+```yaml
+gaps:
+  inner: 8                 # between windows
+  outer: 8                 # one value for all sides, or:
+  # outer: { top: 40px, right: 5px, bottom: 5px, left: 5px }   # e.g. room for a status bar
+```
+
+Values are pixels (`8` or `'8px'`). GlazeWM's `inner_gap` / `outer_gap` keys work too.
+
 ### Auto-tiling (dwindle / golden spiral)
 
 ```yaml

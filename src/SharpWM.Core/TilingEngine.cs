@@ -9,12 +9,17 @@ namespace SharpWM.Core;
 public sealed class TilingEngine
 {
     private readonly int _innerGap;
-    private readonly int _outerGap;
+    private readonly Edges _outer;
 
     public TilingEngine(int innerGap = 8, int outerGap = 8)
+        : this(innerGap, Edges.Uniform(outerGap)) { }
+
+    /// <param name="outerGap">Gap between the windows and each edge of the working area.</param>
+    public TilingEngine(int innerGap, Edges outerGap)
     {
         _innerGap = Math.Max(0, innerGap);
-        _outerGap = Math.Max(0, outerGap);
+        _outer = new Edges(Math.Max(0, outerGap.Top), Math.Max(0, outerGap.Right),
+                           Math.Max(0, outerGap.Bottom), Math.Max(0, outerGap.Left));
     }
 
     /// <summary>
@@ -44,10 +49,10 @@ public sealed class TilingEngine
     }
 
     private Rect Inner(Rect area) => new(
-        area.X + _outerGap,
-        area.Y + _outerGap,
-        Math.Max(1, area.Width  - _outerGap * 2),
-        Math.Max(1, area.Height - _outerGap * 2));
+        area.X + _outer.Left,
+        area.Y + _outer.Top,
+        Math.Max(1, area.Width  - _outer.Left - _outer.Right),
+        Math.Max(1, area.Height - _outer.Top - _outer.Bottom));
 
     private void Layout(Container node, Direction direction, Rect area,
         List<(WindowContainer, Rect)> result, Dictionary<Container, Rect>? containers)
