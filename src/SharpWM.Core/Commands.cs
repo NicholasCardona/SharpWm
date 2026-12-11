@@ -45,6 +45,9 @@ public record ToggleFloatingCommand : ICommand;
 /// <summary>Toggles fullscreen (covering the monitor working area) for the focused window.</summary>
 public record ToggleFullscreenCommand : ICommand;
 
+/// <summary>Minimizes the focused window (restore it from the taskbar).</summary>
+public record ToggleMinimizedCommand : ICommand;
+
 /// <summary>Closes the focused window.</summary>
 public record CloseWindowCommand : ICommand;
 

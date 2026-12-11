@@ -197,5 +197,12 @@ public sealed class WindowService : IWindowApi
             PostMessageW(handle, WM_CLOSE, 0, 0);
     }
 
+    public void Minimize(nint handle)
+    {
+        // SW_MINIMIZE activates the next top-level window, like the title bar button.
+        if (IsWindow(handle))
+            ShowWindowAsync(handle, SW_MINIMIZE);
+    }
+
     private static Rect ToRect(RECT rc) => new(rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top);
 }

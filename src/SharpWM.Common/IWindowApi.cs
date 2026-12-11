@@ -31,4 +31,5 @@ public interface IWindowApi
     void Hide(nint handle);
     void Focus(nint handle);
     void Close(nint handle);
+    void Minimize(nint handle);
 }

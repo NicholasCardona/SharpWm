@@ -14,8 +14,10 @@ public static class CommandParser
             throw new ArgumentException($"Empty command: '{raw}'");
 
         // exec takes the rest of the line verbatim (paths and arguments may contain spaces).
-        if (parts[0].Equals("exec", StringComparison.OrdinalIgnoreCase))
-            return ParseExec(raw.Trim()[4..]);
+        // "shell-exec" is the GlazeWM name of the same command.
+        foreach (var name in new[] { "exec", "shell-exec" })
+            if (parts[0].Equals(name, StringComparison.OrdinalIgnoreCase))
+                return ParseExec(raw.Trim()[name.Length..]);
 
         return parts[0].ToLowerInvariant() switch
         {
@@ -31,6 +33,15 @@ public static class CommandParser
             "redraw"           => new RedrawCommand(),
             "reload-config"    => new ReloadConfigCommand(),
             "exit"             => new ExitCommand(),
+            "toggle-minimized" => new ToggleMinimizedCommand(),
+
+            // GlazeWM-compatible names, so an existing GlazeWM keybinding list works as is.
+            "toggle-tiling-direction" => new ToggleTilingDirectionCommand(),
+            "set-tiling-direction"    => ParseTilingDirection(parts),
+            "toggle-tiling"    => new ToggleFloatingCommand(),
+            "wm-exit"          => new ExitCommand(),
+            "wm-reload-config" => new ReloadConfigCommand(),
+            "wm-redraw"        => new RedrawCommand(),
             _ => throw new ArgumentException($"Unknown command: '{parts[0]}'")
         };
     }
@@ -66,8 +77,23 @@ public static class CommandParser
         return new ExecCommand(file, args);
     }
 
+    /// <summary>GlazeWM-style flags without value: --next-workspace, --prev-workspace, --recent-workspace.</summary>
+    private static string? WorkspaceShortcut(string[] parts) =>
+        parts.Length == 2
+            ? parts[1].ToLowerInvariant() switch
+            {
+                "--next-workspace"   => "next",
+                "--prev-workspace"   => "prev",
+                "--recent-workspace" => "recent",
+                _ => null
+            }
+            : null;
+
     private static ICommand ParseFocus(string[] parts)
     {
+        if (WorkspaceShortcut(parts) is { } ws)
+            return new FocusWorkspaceCommand(ws);
+
         var (flag, value) = GetFlagValue(parts);
         return flag switch
         {
@@ -79,6 +105,9 @@ public static class CommandParser
 
     private static ICommand ParseMove(string[] parts)
     {
+        if (WorkspaceShortcut(parts) is { } ws)
+            return new MoveToWorkspaceCommand(ws);
+
         var (flag, value) = GetFlagValue(parts);
         return flag switch
         {

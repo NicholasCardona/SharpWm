@@ -108,29 +108,53 @@ try
 
     void RegisterKeybindings(WmConfig cfg)
     {
-        int registered = 0;
+        int registered = 0, total = 0;
         foreach (var kb in cfg.Keybindings)
         {
+            var commands = kb.AllCommands;
+            var label = string.Join("; ", commands);
             try
             {
-                CommandParser.Parse(kb.Command); // validate early
-                var (modifiers, vk) = KeybindingParser.Parse(kb.Binding);
-                var commandText = kb.Command;
-
-                if (keyboard.Register(modifiers, vk, () =>
-                    {
-                        var result = wm.ExecuteCommand(commandText);
-                        if (!result.Success)
-                            Console.Error.WriteLine($"[SharpWM] '{commandText}' failed: {result.Error}");
-                    }, kb.Binding))
-                    registered++;
+                if (commands.Count == 0)
+                    throw new ConfigException("no command");
+                foreach (var c in commands)
+                    CommandParser.Parse(c); // validate early
             }
             catch (Exception ex) when (ex is ConfigException or ArgumentException)
             {
-                Console.Error.WriteLine($"[SharpWM] Keybinding ignored '{kb.Binding}' → '{kb.Command}': {ex.Message}");
+                Console.Error.WriteLine($"[SharpWM] Keybinding ignored '{string.Join(", ", kb.AllBindings)}' → '{label}': {ex.Message}");
+                continue;
+            }
+
+            void Run()
+            {
+                foreach (var commandText in commands)
+                {
+                    var result = wm.ExecuteCommand(commandText);
+                    if (!result.Success)
+                    {
+                        Console.Error.WriteLine($"[SharpWM] '{commandText}' failed: {result.Error}");
+                        break;
+                    }
+                }
+            }
+
+            foreach (var binding in kb.AllBindings)
+            {
+                total++;
+                try
+                {
+                    var (modifiers, vk) = KeybindingParser.Parse(binding);
+                    if (keyboard.Register(modifiers, vk, Run, binding))
+                        registered++;
+                }
+                catch (ConfigException ex)
+                {
+                    Console.Error.WriteLine($"[SharpWM] Keybinding ignored '{binding}' → '{label}': {ex.Message}");
+                }
             }
         }
-        Console.WriteLine($"[SharpWM] {registered}/{cfg.Keybindings.Count} keybindings registered.");
+        Console.WriteLine($"[SharpWM] {registered}/{total} keybindings registered.");
     }
 
     RegisterKeybindings(config);
