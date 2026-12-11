@@ -162,12 +162,14 @@ try
         {
             var commands = kb.AllCommands;
             var label = string.Join("; ", commands);
+            bool repeat;
             try
             {
                 if (commands.Count == 0)
                     throw new ConfigException("no command");
-                foreach (var c in commands)
-                    CommandParser.Parse(c); // validate early
+                var parsed = commands.Select(CommandParser.Parse).ToList(); // validate early
+                // Holding the keys keeps resizing; every other command runs once per press.
+                repeat = parsed.All(c => c is ResizeCommand);
             }
             catch (Exception ex) when (ex is ConfigException or ArgumentException)
             {
@@ -194,7 +196,7 @@ try
                 try
                 {
                     var (modifiers, vk) = KeybindingParser.Parse(binding);
-                    if (keyboard.Register(modifiers, vk, Run, binding))
+                    if (keyboard.Register(modifiers, vk, Run, binding, repeat))
                         registered++;
                 }
                 catch (ConfigException ex)
