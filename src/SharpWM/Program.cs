@@ -338,10 +338,17 @@ try
         new TrayMenuItem("Start with Windows", () =>
         {
             bool enable = !StartupRegistration.IsEnabled(exePath);
-            StartupRegistration.Set(enable, exePath);
-            Console.WriteLine(enable
-                ? $"[SharpWM] Will start with Windows: {exePath}"
-                : "[SharpWM] Will no longer start with Windows.");
+            try
+            {
+                Console.WriteLine($"[SharpWM] {StartupRegistration.Set(enable, exePath)}");
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"[SharpWM] Start with Windows: {ex.Message}");
+                NativeDialogs.ShowError("SharpWM", $"Could not change 'Start with Windows': {ex.Message}");
+            }
+            if (StartupRegistration.IsEnabled(exePath) != enable)
+                NativeDialogs.ShowError("SharpWM", "The 'Start with Windows' setting did not stick: see the log.");
         }, Checked: StartupRegistration.IsEnabled(exePath)),
         null,
         new TrayMenuItem("Exit", loop.Quit),
@@ -356,6 +363,8 @@ try
         Console.Error.WriteLine($"[SharpWM] Tray icon not available: {ex.Message}");
     }
 
+    Console.WriteLine($"[SharpWM] Start with Windows: {(StartupRegistration.IsEnabled(exePath) ? "on" : "off")} " +
+                      $"(registered: {StartupRegistration.RegisteredPath() ?? "none"}; this program: {exePath})");
     Console.WriteLine($"[SharpWM] Running — exit from the tray icon, Alt+Shift+E or Ctrl+C. Log: {SharpWM.AppLog.LogPath}");
     using (tray)
     using (ipcServer)
