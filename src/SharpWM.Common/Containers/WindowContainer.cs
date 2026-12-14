@@ -5,6 +5,8 @@ public sealed class WindowContainer : Container
     public nint Handle { get; set; }
     public string Title { get; set; } = string.Empty;
     public string ProcessName { get; set; } = string.Empty;
+    /// <summary>Win32 window class (for window_rules match_class).</summary>
+    public string ClassName { get; set; } = string.Empty;
     public bool IsFloating { get; set; }
 
     /// <summary>True while the window is minimized: it is not tiled.</summary>

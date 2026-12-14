@@ -99,7 +99,7 @@ changed: SharpWM prints the default keybindings it does not have, so you can add
 | Keys | Action |
 |---|---|
 | `Alt+1..5` | Focus workspace |
-| `Alt+Shift+1..5` | Move window to workspace |
+| `Alt+Shift+1..5` | Move window to workspace and go there |
 | `Alt+N` / `Alt+Shift+N` / `Alt+Backspace` | Next / previous / recent workspace |
 | `Alt+Ctrl+Shift+H/L` | Move workspace to left / right monitor |
 | `Alt+H/J/K/L` or `Alt+←↓↑→` | Focus left / down / up / right |
@@ -173,6 +173,12 @@ window_rules:
   - match_title: "Picture in picture"
     action: float
 ```
+
+Dialogs, owned windows and fixed-size windows float on their own. The default config also
+floats Explorer's copy/move progress window (`OperationStatusWindow`), installer and credential
+dialogs, and installers/updaters (process names containing `setup`, `install` or `updat`, and
+the Visual Studio Installer). To find what to match for another window, look at the
+`Managed: 'title' [process] <class>` line in the log (tray → Open log).
 
 ### Status bar (Zebar) — GlazeWM IPC
 

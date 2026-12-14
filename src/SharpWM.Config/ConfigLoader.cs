@@ -111,6 +111,7 @@ public static class ConfigLoader
         "24af2e055e04507b039109a3306c69dea2212b57d5fbc13ef4ad34ff68e626f0",
         "ad70539838af34f8b04c2d2b4318b39f7cf4b370676eff32391407fb3d3f2526",
         "e29e54ba15f34ddb5a12bc741df8f65e5fba76e2b116719bb1dd140b058581fc",
+        "e01addd8cb0dccad4aa9f38923ae3cdc253db234e35a2e4d7c160f47bca8adc4",
     ];
 
     /// <summary>The configuration written on first start.</summary>
@@ -165,11 +166,21 @@ public static class ConfigLoader
             action: ignore
           - match_title: "^Picture[- ]in[- ]picture$"
             action: float
+          # Explorer copy / move / delete progress, installer and credential dialogs.
+          - match_class: "^(OperationStatusWindow|MsiDialog(No)?CloseClass|Credential Dialog Xaml Host)$"
+            action: float
+          # Installers and updaters (Visual Studio Installer, setup.exe, *Updater.exe, ...).
+          - match_process: "(setup|install|updat)"
+            action: float
+          - match_title: "^Visual Studio Installer"
+            action: float
+          # The log line "Managed: 'title' [process] <class>" shows what to match.
         #  - match_process: "^Spotify$"
         #    workspace: "5"
 
         keybindings:
-          # Workspaces
+          # Workspaces (moving a window to a workspace also goes there; use only
+          # "move --workspace N" to stay where you are)
           - binding: "alt+1"
             command: "focus --workspace 1"
           - binding: "alt+2"
@@ -181,15 +192,15 @@ public static class ConfigLoader
           - binding: "alt+5"
             command: "focus --workspace 5"
           - binding: "alt+shift+1"
-            command: "move --workspace 1"
+            commands: ["move --workspace 1", "focus --workspace 1"]
           - binding: "alt+shift+2"
-            command: "move --workspace 2"
+            commands: ["move --workspace 2", "focus --workspace 2"]
           - binding: "alt+shift+3"
-            command: "move --workspace 3"
+            commands: ["move --workspace 3", "focus --workspace 3"]
           - binding: "alt+shift+4"
-            command: "move --workspace 4"
+            commands: ["move --workspace 4", "focus --workspace 4"]
           - binding: "alt+shift+5"
-            command: "move --workspace 5"
+            commands: ["move --workspace 5", "focus --workspace 5"]
           - binding: "alt+n"
             command: "focus --workspace next"
           - binding: "alt+shift+n"
