@@ -115,9 +115,7 @@ public sealed class CommandDispatcher
     {
         _state.ActivateWorkspace(target);
 
-        var toFocus = target.LastFocused is { } last && _state.WorkspaceOf(last) == target
-            ? last
-            : target.Windows.FirstOrDefault(w => !w.IsMinimized);
+        var toFocus = _state.FocusCandidate(target);
 
         _state.SetFocus(toFocus);
         _state.SetFocusedMonitor(monitor);
@@ -154,7 +152,7 @@ public sealed class CommandDispatcher
         else
         {
             // Window disappears from view: focus the next window of the source workspace.
-            var next = source?.LastFocused ?? source?.Windows.FirstOrDefault(w => !w.IsMinimized);
+            var next = _state.FocusCandidate(source);
             _state.SetFocus(next);
             if (next is null && source?.Parent is MonitorContainer m)
                 _state.SetFocusedMonitor(m);
@@ -191,7 +189,7 @@ public sealed class CommandDispatcher
         _state.ActivateWorkspace(replacement);
         _state.ActivateWorkspace(ws);
 
-        _state.SetFocus(_state.FocusedWindow is { } f && _state.WorkspaceOf(f) == ws ? f : ws.LastFocused);
+        _state.SetFocus(_state.FocusedWindow is { IsMinimized: false } f && _state.WorkspaceOf(f) == ws ? f : _state.FocusCandidate(ws));
         _state.SetFocusedMonitor(target);
         return CommandResult.Ok();
     }
@@ -370,7 +368,7 @@ public sealed class CommandDispatcher
             var other = current is null ? null : FindMonitor(current, cmd.Direction);
             if (other?.ActiveWorkspace is { } ows)
             {
-                _state.SetFocus(ows.LastFocused ?? ows.Windows.FirstOrDefault(w => w.IsTiling));
+                _state.SetFocus(_state.FocusCandidate(ows));
                 _state.SetFocusedMonitor(other);
                 return CommandResult.Ok();
             }
@@ -390,7 +388,7 @@ public sealed class CommandDispatcher
         if (next?.ActiveWorkspace is not { } nextWs)
             return CommandResult.NoOp();
 
-        var nextWindow = nextWs.LastFocused ?? ClosestToEdge(nextWs, next, cmd.Direction);
+        var nextWindow = nextWs.LastFocused is { IsMinimized: false } lf ? lf : ClosestToEdge(nextWs, next, cmd.Direction);
         _state.SetFocus(nextWindow);
         if (nextWindow is null) _state.SetFocusedMonitor(next);
         return CommandResult.Ok();
