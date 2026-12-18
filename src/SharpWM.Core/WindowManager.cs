@@ -412,6 +412,8 @@ public sealed class WindowManager
     {
         var focused = _state.FocusedWindow;
         if (focused is null || focused.Handle == _lastFocusedHandle) return;
+        // Focusing a minimized window would restore it.
+        if (focused.IsMinimized) return;
         if (_state.WorkspaceOf(focused) is not { IsActive: true }) return;
 
         _lastFocusedHandle = focused.Handle;
@@ -534,7 +536,7 @@ public sealed class WindowManager
 
         if (wasFocused)
         {
-            var next = ws?.LastFocused ?? ws?.Windows.FirstOrDefault(w => !w.IsMinimized);
+            var next = _state.FocusCandidate(ws);
             _state.SetFocus(next);
             if (_lastFocusedHandle == handle) _lastFocusedHandle = 0;
         }

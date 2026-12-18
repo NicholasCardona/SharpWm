@@ -115,7 +115,7 @@ public static class MonitorSync
         if (state.FocusedWindow is { } f && state.WorkspaceOf(f) is not { IsActive: true })
         {
             var ws = state.FocusedMonitor?.ActiveWorkspace ?? primary.ActiveWorkspace;
-            state.SetFocus(ws?.LastFocused ?? ws?.Windows.FirstOrDefault(w => !w.IsMinimized));
+            state.SetFocus(state.FocusCandidate(ws));
         }
         if (state.FocusedWindow is null)
             state.SetFocusedMonitor(state.FocusedMonitor ?? primary);

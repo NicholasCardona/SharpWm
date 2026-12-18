@@ -41,6 +41,20 @@ public sealed class WmState
         if (monitor is not null) _lastFocusedMonitor = monitor;
     }
 
+    /// <summary>
+    /// The window to focus when <paramref name="workspace"/> is shown: the last
+    /// focused one, then a tiled one, then any; never a minimized window (focusing
+    /// it would restore it).
+    /// </summary>
+    public WindowContainer? FocusCandidate(WorkspaceContainer? workspace)
+    {
+        if (workspace is null) return null;
+        if (workspace.LastFocused is { IsMinimized: false } last && WorkspaceOf(last) == workspace)
+            return last;
+        return workspace.Windows.FirstOrDefault(w => w.IsTiling)
+            ?? workspace.Windows.FirstOrDefault(w => !w.IsMinimized);
+    }
+
     /// <summary>Workspace that was focused before the current one (for "recent").</summary>
     public WorkspaceContainer? RecentWorkspace { get; private set; }
 
