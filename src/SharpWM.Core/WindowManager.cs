@@ -99,7 +99,7 @@ public sealed class WindowManager
             if (ws is null) continue;
 
             ws.AddChild(window);
-            _log($"Managed: '{window.Title}' [{window.ProcessName}] → workspace {ws.Label}{(window.IsFloating ? " (floating)" : "")}");
+            _log($"Managed: '{window.Title}' [{window.ProcessName}] <{window.ClassName}> → workspace {ws.Label}{(window.IsFloating ? " (floating)" : "")}");
         }
 
         var fg = _state.FindWindow(foreground) is { } f && _state.WorkspaceOf(f) is { IsActive: true }
@@ -474,7 +474,7 @@ public sealed class WindowManager
             _lastFocusedHandle = 0; // the OS focused the new window: take focus back
         }
 
-        _log($"Managed: '{window.Title}' [{window.ProcessName}] → workspace {ws.Label}{(window.IsFloating ? " (floating)" : "")}");
+        _log($"Managed: '{window.Title}' [{window.ProcessName}] <{window.ClassName}> → workspace {ws.Label}{(window.IsFloating ? " (floating)" : "")}");
         Redraw();
         return window;
     }
@@ -492,8 +492,9 @@ public sealed class WindowManager
 
         var title   = _api.GetTitle(handle);
         var process = _api.GetProcessName(handle);
+        var cls     = _api.GetClassName(handle);
         var outcome = _rules.Count > 0
-            ? _rules.Evaluate(process, _api.GetClassName(handle), title)
+            ? _rules.Evaluate(process, cls, title)
             : default;
 
         if (outcome.Kind is { } forced) kind = forced;
@@ -511,6 +512,7 @@ public sealed class WindowManager
             Handle      = handle,
             Title       = title,
             ProcessName = process,
+            ClassName   = cls,
             IsFloating  = kind == WindowKind.Float,
             IsMinimized = _api.IsMinimized(handle),
         };
